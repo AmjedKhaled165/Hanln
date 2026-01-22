@@ -1,0 +1,84 @@
+# Mobile App
+
+# Dependencies
+.dart_tool/
+.packages
+build/
+*.iml
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# Flutter/Dart
+.flutter-plugins
+.flutter-plugins-dependencies
+pubspec.lock
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Android
+android/.gradle/
+android/app/debug
+android/app/profile
+android/app/release
+
+# iOS
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+
+# React Native/Expo
+node_modules/
+build/
+dist/
+.expo/
+.expo-shared/
+web-build/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Logs
+*.log
+logs/
+
+# Misc
+*.bak
+*.tmp
+*.swp
+*.swo
+
+# Sensitive files
+.env
+.env.*
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Android/iOS
+android/app/build/
+android/.gradle/
+android/.idea/
+android/.settings/
+android/.cxx/
+android/.externalNativeBuild/
+android/.DS_Store
+ios/Pods/
+ios/build/
+ios/.DS_Store
+
+# Database
+*.sqlite
+*.db
+*.db-journal

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Admin Live Tracking</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        #map {
+            height: 100vh;
+            width: 100%;
+        }
+
+        body {
+            margin: 0;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        // Init Map
+        const map = L.map('map').setView([0, 0], 2); // Start zoomed out
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '© OpenStreetMap'
+        }).addTo(map);
+
+        // Socket Connection
+        const socket = io();
+        const markers = {};
+
+        socket.on('connect', () => {
+            console.log("Connected to server");
+            socket.emit('join-admin');
+        });
+
+        socket.on('update-map', (data) => {
+            // data: { driverId, lat, lng }
+            const { driverId, lat, lng } = data;
+            console.log("Update:", data);
+
+            if (markers[driverId]) {
+                // Move existing marker
+                markers[driverId].setLatLng([lat, lng]);
+            } else {
+                // Create new marker
+                markers[driverId] = L.marker([lat, lng])
+                    .addTo(map)
+                    .bindPopup(`Driver: ${driverId}`)
+                    .openPopup();
+
+                // Center map on first update of new driver
+                map.setView([lat, lng], 15);
+            }
+        });
+    </script>
+</body>
+
+</html>

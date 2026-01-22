@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تتبع طلبك - حالا</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Cairo', sans-serif;
+            background: linear-gradient(135deg, #FF6B00 0%, #FF8C38 100%);
+            min-height: 100vh;
+            direction: rtl;
+        }
+        
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        .header {
+            text-align: center;
+            padding: 20px 0;
+            color: white;
+        }
+        
+        .logo {
+            font-size: 48px;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+        
+        .subtitle {
+            font-size: 16px;
+            opacity: 0.9;
+        }
+        
+        .card {
+            background: white;
+            border-radius: 20px;
+            padding: 24px;
+            margin-bottom: 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+        }
+        
+        .status-badge {
+            display: inline-block;
+            padding: 8px 20px;
+            border-radius: 25px;
+            font-weight: 600;
+            font-size: 14px;
+            margin-bottom: 16px;
+        }
+        
+        .status-pending { background: #FFF3E0; color: #E65100; }
+        .status-assigned { background: #E3F2FD; color: #1565C0; }
+        .status-picked_up { background: #F3E5F5; color: #7B1FA2; }
+        .status-out_for_delivery { background: #E8F5E9; color: #2E7D32; }
+        .status-delivered { background: #4CAF50; color: white; }
+        .status-cancelled { background: #FFEBEE; color: #C62828; }
+        
+        .order-number {
+            font-size: 20px;
+            font-weight: 700;
+            color: #1A1A2E;
+            margin-bottom: 8px;
+        }
+        
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 12px 0;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        
+        .info-row:last-child {
+            border-bottom: none;
+        }
+        
+        .info-label {
+            color: #666;
+            font-size: 14px;
+        }
+        
+        .info-value {
+            color: #1A1A2E;
+            font-weight: 600;
+            font-size: 14px;
+        }
+        
+        .map-container {
+            height: 300px;
+            border-radius: 16px;
+            overflow: hidden;
+            margin-top: 16px;
+            background: #f5f5f5;
+        }
+        
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+        
+        .courier-info {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            padding: 16px;
+            background: #f8f9fa;
+            border-radius: 12px;
+            margin-top: 16px;
+        }
+        
+        .courier-avatar {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #FF6B00 0%, #FF8C38 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 24px;
+        }
+        
+        .courier-details h4 {
+            font-size: 16px;
+            color: #1A1A2E;
+            margin-bottom: 4px;
+        }
+        
+        .courier-details p {
+            font-size: 14px;
+            color: #666;
+        }
+        
+        .call-btn {
+            padding: 10px 20px;
+            background: #25D366;
+            color: white;
+            border: none;
+            border-radius: 25px;
+            font-family: 'Cairo', sans-serif;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-block;
+        }
+        
+        .timeline {
+            position: relative;
+            padding-right: 30px;
+        }
+        
+        .timeline::before {
+            content: '';
+            position: absolute;
+            right: 10px;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: #e0e0e0;
+        }
+        
+        .timeline-item {
+            position: relative;
+            padding-bottom: 20px;
+        }
+        
+        .timeline-item::before {
+            content: '';
+            position: absolute;
+            right: -25px;
+            top: 5px;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #e0e0e0;
+        }
+        
+        .timeline-item.active::before {
+            background: #FF6B00;
+        }
+        
+        .timeline-item.completed::before {
+            background: #4CAF50;
+        }
+        
+        .timeline-title {
+            font-weight: 600;
+            color: #1A1A2E;
+            margin-bottom: 4px;
+        }
+        
+        .timeline-time {
+            font-size: 12px;
+            color: #999;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+        
+        .loading-spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #FF6B00;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 16px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .error {
+            text-align: center;
+            padding: 40px;
+            color: #C62828;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="logo">حالا</div>
+            <div class="subtitle">تتبع طلبك الآن</div>
+        </div>
+        
+        <div id="content">
+            <div class="loading">
+                <div class="loading-spinner"></div>
+                <p>جاري تحميل بيانات الطلب...</p>
+            </div>
+        </div>
+    </div>
+    
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <script>
+        const token = window.location.pathname.split('/').pop();
+        const API_BASE = window.location.origin;
+        let map, marker, socket;
+        
+        // Status translations
+        const statusNames = {
+            pending: 'في انتظار التعيين',
+            assigned: 'تم تعيين السائق',
+            picked_up: 'تم استلام الطلب',
+            out_for_delivery: 'الطلب في الطريق',
+            delivered: 'تم التوصيل',
+            cancelled: 'تم الإلغاء'
+        };
+        
+        // Fetch order data
+        async function fetchOrderData() {
+            try {
+                const response = await fetch(`${API_BASE}/api/tracking/${token}`);
+                const data = await response.json();
+                
+                if (!data.success) {
+                    showError(data.message);
+                    return;
+                }
+                
+                renderOrder(data.data);
+                setupSocket(token);
+            } catch (error) {
+                showError('حدث خطأ أثناء تحميل البيانات');
+                console.error(error);
+            }
+        }
+        
+        function renderOrder(data) {
+            const { order, location } = data;
+            
+            let html = `
+                <div class="card">
+                    <span class="status-badge status-${order.status}">${statusNames[order.status]}</span>
+                    <div class="order-number">طلب رقم: ${order.order_number}</div>
+                    
+                    <div class="info-row">
+                        <span class="info-label">العنوان</span>
+                        <span class="info-value">${order.delivery_address}</span>
+                    </div>
+                    
+                    ${order.courier_name ? `
+                    <div class="courier-info">
+                        <div class="courier-avatar">🏍️</div>
+                        <div class="courier-details">
+                            <h4>${order.courier_name}</h4>
+                            <p>السائق</p>
+                        </div>
+                        ${order.courier_phone ? `
+                            <a href="tel:${order.courier_phone}" class="call-btn">اتصل</a>
+                        ` : ''}
+                    </div>
+                    ` : ''}
+                    
+                    <div class="map-container">
+                        <div id="map"></div>
+                    </div>
+                </div>
+                
+                <div class="card">
+                    <h3 style="margin-bottom: 16px;">مراحل الطلب</h3>
+                    <div class="timeline">
+                        ${renderTimeline(order)}
+                    </div>
+                </div>
+            `;
+            
+            document.getElementById('content').innerHTML = html;
+            
+            // Initialize map if location available
+            if (location) {
+                initMap(location.latitude, location.longitude);
+            } else {
+                document.getElementById('map').innerHTML = '<p style="padding: 20px; text-align: center; color: #666;">سيظهر موقع السائق هنا عند بدء التوصيل</p>';
+            }
+        }
+        
+        function renderTimeline(order) {
+            const stages = ['pending', 'assigned', 'picked_up', 'out_for_delivery', 'delivered'];
+            const stageIndex = stages.indexOf(order.status);
+            
+            return stages.map((stage, index) => {
+                let className = '';
+                let time = '';
+                
+                if (index < stageIndex) {
+                    className = 'completed';
+                    if (stage === 'assigned' && order.assigned_at) time = formatTime(order.assigned_at);
+                    if (stage === 'picked_up' && order.picked_up_at) time = formatTime(order.picked_up_at);
+                } else if (index === stageIndex) {
+                    className = 'active';
+                    if (stage === 'delivered' && order.delivered_at) time = formatTime(order.delivered_at);
+                }
+                
+                return `
+                    <div class="timeline-item ${className}">
+                        <div class="timeline-title">${statusNames[stage]}</div>
+                        ${time ? `<div class="timeline-time">${time}</div>` : ''}
+                    </div>
+                `;
+            }).join('');
+        }
+        
+        function formatTime(dateStr) {
+            return new Date(dateStr).toLocaleString('ar-EG', {
+                hour: '2-digit',
+                minute: '2-digit',
+                day: 'numeric',
+                month: 'short'
+            });
+        }
+        
+        function initMap(lat, lng) {
+            // Using simple OpenStreetMap embed for now
+            document.getElementById('map').innerHTML = `
+                <iframe 
+                    width="100%" 
+                    height="100%" 
+                    frameborder="0" 
+                    scrolling="no" 
+                    marginheight="0" 
+                    marginwidth="0" 
+                    src="https://www.openstreetmap.org/export/embed.html?bbox=${lng-0.01}%2C${lat-0.01}%2C${lng+0.01}%2C${lat+0.01}&amp;layer=mapnik&amp;marker=${lat}%2C${lng}">
+                </iframe>
+            `;
+        }
+        
+        function setupSocket(trackingToken) {
+            socket = io(API_BASE);
+            
+            socket.on('connect', () => {
+                console.log('Connected to tracking');
+                socket.emit('join-tracking', trackingToken);
+            });
+            
+            socket.on('location-update', (data) => {
+                console.log('Location update:', data);
+                initMap(data.latitude, data.longitude);
+            });
+            
+            socket.on('status-update', (data) => {
+                console.log('Status update:', data);
+                fetchOrderData(); // Refresh the page
+            });
+        }
+        
+        function showError(message) {
+            document.getElementById('content').innerHTML = `
+                <div class="card error">
+                    <p>❌ ${message}</p>
+                </div>
+            `;
+        }
+        
+        // Initialize
+        fetchOrderData();
+    </script>
+</body>
+</html>

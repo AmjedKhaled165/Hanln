@@ -1,0 +1,19 @@
+# Backend Environment
+node_modules/
+.env
+*.log
+
+build/
+dist/
+coverage/
+
+# Invoices (generated)
+invoices/*.pdf
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
