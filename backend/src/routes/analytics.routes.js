@@ -41,4 +41,27 @@ router.get('/revenue', authorize('owner'), analyticsController.getRevenueStats);
  */
 router.get('/customers', authorize('owner', 'supervisor'), analyticsController.getCustomerStats);
 
+// --- New Role-Based Routes ---
+
+/**
+ * @route   GET /api/analytics/driver/me
+ * @desc    Get driver's personal stats (Earnings only)
+ * @access  Driver
+ */
+router.get('/driver/me', authorize('courier'), analyticsController.getDriverPersonalStats);
+
+/**
+ * @route   GET /api/analytics/manager/team
+ * @desc    Get manager's team stats and financials
+ * @access  Supervisor
+ */
+router.get('/manager/team', authorize('supervisor'), analyticsController.getManagerTeamStats);
+
+/**
+ * @route   GET /api/analytics/owner/global
+ * @desc    Get global system stats (God Mode)
+ * @access  Owner
+ */
+router.get('/owner/global', authorize('owner'), analyticsController.getOwnerGlobalStats);
+
 module.exports = router;

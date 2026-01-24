@@ -94,22 +94,16 @@ echo  ╠═══════════════════════�
 echo  ║                                                                   ║
 echo  ║   📍 LOCAL ACCESS:                                                ║
 echo  ║      • Web App:  http://localhost:8081                            ║
-echo  ║      • API:      http://localhost:3000                            ║
+echo  ║      • API:      https://announced-deals-geological-cage.trycloudflare.com/ ║
 echo  ║                                                                   ║
 echo  ╠═══════════════════════════════════════════════════════════════════╣
 echo  ║                                                                   ║
 echo  ║   🌐 REMOTE ACCESS (check the tunnel windows for URLs):           ║
-echo  ║      • "API Tunnel" window → Copy URL for backend                 ║
+echo  ║      • "API Tunnel" window → https://announced-deals-geological-cage.trycloudflare.com/ ║
 echo  ║      • "Web Tunnel" window → Copy URL for web access              ║
 echo  ║                                                                   ║
-echo  ║   ⚠️  IMPORTANT: If tunnel URLs changed, update these files:       ║
-echo  ║      mobile/tracking-app/utils/api.ts                             ║
-echo  ║      mobile/tracking-app/utils/locationService.ts                 ║
-echo  ║      mobile/tracking-app/app/(manager)/driver/[id].tsx            ║
-echo  ║      mobile/tracking-app/app/(owner)/driver/[id].tsx              ║
-echo  ║      mobile/tracking-app/app/(manager)/orders/index.tsx           ║
-echo  ║      mobile/tracking-app/app/(owner)/orders/index.tsx             ║
-echo  ║      mobile/tracking-app/app/(driver)/orders/index.tsx            ║
+echo  ║   ⚠️  IMPORTANT: If tunnel URLs changed, update ONLY this file:        ║
+echo  ║      mobile/tracking-app/utils/config.ts                          ║
 echo  ║                                                                   ║
 echo  ╠═══════════════════════════════════════════════════════════════════╣
 echo  ║                                                                   ║
@@ -146,8 +140,14 @@ echo  ║   💰 INVOICE: Subtotal + Delivery = Grand Total                   �
 echo  ║                                                                   ║
 echo  ╠═══════════════════════════════════════════════════════════════════╣
 echo  ║                                                                   ║
-echo  ║   ✨ RECENT UPDATES (Jan 21, 2026):                                  ║
-echo  ║                                                                  ║
+echo  ║   ✨ RECENT UPDATES (Jan 22, 2026):                                  ║
+echo  ║                                                                   ║
+echo  ║   🔧 Configuration & Tracking Fixes:                              ║
+echo  ║      • Consolidated API/Socket URL into utils/config.ts           ║
+echo  ║      • Fixed Driver "Offline" status issue (Room ID mismatch)     ║
+echo  ║      • Fixed "Cannot change status from pending to picked_up"     ║
+echo  ║      • Improved Socket connection reliability                     ║
+echo  ║                                                                   ║
 echo  ║   🔔 Real-Time Notifications:                                     ║
 echo  ║      • Socket.io live updates between all users                   ║
 echo  ║      • Order completion notifies Manager/Owner instantly          ║
@@ -155,11 +155,10 @@ echo  ║      • Price updates sync in real-time                            �
 echo  ║      • New orders appear without page refresh                     ║
 echo  ║                                                                   ║
 echo  ║   📦 Order System Improvements:                                   ║
+echo  ║      • Couriers can pick up "pending" orders directly             ║
 echo  ║      • Courier can edit prices (pending/assigned/picked_up)       ║
 echo  ║      • Complete Order button shows for active orders              ║
-echo  ║      • Order status: pending→assigned→picked_up→delivered         ║
 echo  ║      • Cancelled orders hidden from courier list                  ║
-echo  ║      • Fixed "Complete Order" notification to Manager/Owner       ║
 echo  ║                                                                   ║
 echo  ║   🗺️ Navigation Updates:                                          ║
 echo  ║      • Removed unused Explore page                                ║

@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, ScrollView, Dimensions, LayoutAnimation, Platform, UIManager, Alert, Linking } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import io, { Socket } from 'socket.io-client';
@@ -8,13 +8,13 @@ import TrackingMap from '../../../components/TrackingMap';
 import { useTheme } from '../../../utils/theme';
 import { useLanguage } from '../../../utils/i18n';
 import { usersApi } from '../../../utils/api';
+import { SOCKET_URL } from '../../../utils/config';
 
 // Enable LayoutAnimation on Android
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
     UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
-const SOCKET_URL = 'https://impression-toe-translations-organizing.trycloudflare.com';
 
 export default function DriverMonitorScreen() {
     const { id, driverName, driverUsername } = useLocalSearchParams();
@@ -39,38 +39,47 @@ export default function DriverMonitorScreen() {
     };
 
     // Fetch driver info
-    useEffect(() => {
-        const fetchDriver = async () => {
-            try {
-                const result = await usersApi.getUserById(Number(id));
-                if (result.success) {
-                    setDriverInfo(result.data);
+    useFocusEffect(
+        React.useCallback(() => {
+            const fetchDriver = async () => {
+                try {
+                    const result = await usersApi.getUserById(Number(id));
+                    if (result.success) {
+                        setDriverInfo(result.data);
+                    }
+                } catch (error) {
+                    console.error('Error fetching driver:', error);
                 }
-            } catch (error) {
-                console.error('Error fetching driver:', error);
-            }
-        };
-        fetchDriver();
-    }, [id]);
+            };
+            fetchDriver();
+        }, [id])
+    );
 
     // Socket connection for real-time tracking
     useEffect(() => {
+        // We need a username to track. If passed in params, good. If not, wait for driverInfo.
+        const targetUsername = driverUsername || driverInfo?.username;
+
+        if (!targetUsername) {
+            console.log('⏳ Waiting for driver username to start tracking...');
+            return;
+        }
+
         const socket = io(SOCKET_URL, {
             transports: ['websocket', 'polling'],
             reconnection: true,
             reconnectionAttempts: Infinity,
             reconnectionDelay: 1000,
         });
-        
+
         socketRef.current = socket;
 
         socket.on('connect', () => {
             console.log('✅ Connected to tracking server');
             setIsConnected(true);
-            // Join the driver-specific tracking room (use username, not id)
-            const trackingId = driverUsername || id;
-            console.log('👀 Joining driver tracking room:', trackingId);
-            socket.emit('join-driver-tracking', trackingId);
+            // Join the driver-specific tracking room (ALWAYS use username)
+            console.log('👀 Joining driver tracking room:', targetUsername);
+            socket.emit('join-driver-tracking', targetUsername);
         });
 
         socket.on('updateLocation', (data) => {
@@ -86,7 +95,8 @@ export default function DriverMonitorScreen() {
         });
 
         socket.on('driver-status-changed', (data) => {
-            if (data.driverId === id || data.driverId === Number(id)) {
+            // Check matching ID or Username
+            if (data.driverId === id || data.driverId === Number(id) || data.driverId === targetUsername) {
                 setIsDriverOnline(data.status === 'online');
                 if (data.status === 'offline') {
                     console.log('📍 Driver went offline');
@@ -107,7 +117,8 @@ export default function DriverMonitorScreen() {
         return () => {
             socket.disconnect();
         };
-    }, [id]);
+    }, [id, driverUsername, driverInfo]);
+
 
     const toggleMapSize = () => {
         LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -212,7 +223,7 @@ export default function DriverMonitorScreen() {
                                     <View style={{ flexDirection: isRTL ? 'row' : 'row-reverse', alignItems: 'center' }}>
                                         <Ionicons name="warning-outline" size={24} color="#FF9800" style={{ marginHorizontal: 10 }} />
                                         <Text style={{ color: '#E65100', flex: 1, textAlign: isRTL ? 'right' : 'left' }}>
-                                            {isRTL 
+                                            {isRTL
                                                 ? 'المندوب غير متصل حالياً. سيظهر الموقع عندما يفتح التطبيق.'
                                                 : 'Driver is offline. Location will appear when they open the app.'}
                                         </Text>
@@ -223,7 +234,7 @@ export default function DriverMonitorScreen() {
                         </ScrollView>
 
                         {/* Send Order Button */}
-                        <TouchableOpacity 
+                        <TouchableOpacity
                             style={[styles.sendOrderButton, { backgroundColor: colors.card, borderColor: colors.border }]}
                             onPress={() => router.push({
                                 pathname: '/(manager)/orders/create',
@@ -281,19 +292,19 @@ const styles = StyleSheet.create({
     callButton: { flex: 1, backgroundColor: '#4CAF50', borderRadius: 12, height: 50, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginHorizontal: 5 },
     whatsappButton: { flex: 1, backgroundColor: '#25D366', borderRadius: 12, height: 50, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginHorizontal: 5 },
     actionButtonText: { color: 'white', fontWeight: 'bold', fontSize: 16 },
-    sendOrderButton: { 
-        flexDirection: 'row', 
-        alignItems: 'center', 
-        borderRadius: 16, 
-        padding: 18, 
+    sendOrderButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        borderRadius: 16,
+        padding: 18,
         marginHorizontal: 15,
         marginBottom: 10,
-        borderWidth: 2, 
+        borderWidth: 2,
         borderStyle: 'dashed',
-        shadowColor: '#000', 
-        shadowOpacity: 0.05, 
-        shadowRadius: 5, 
-        elevation: 2 
+        shadowColor: '#000',
+        shadowOpacity: 0.05,
+        shadowRadius: 5,
+        elevation: 2
     },
     sendOrderText: { flex: 1, fontSize: 16, fontWeight: '600' },
 });

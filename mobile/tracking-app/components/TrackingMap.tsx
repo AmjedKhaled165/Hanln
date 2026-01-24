@@ -1,7 +1,7 @@
 import React from 'react';
-import { Platform } from 'react-native';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import MapView, { Marker, UrlTile } from 'react-native-maps';
+import { MAP_CONSTANTS } from '../utils/config';
 
 interface TrackingMapProps {
   location: { latitude: number; longitude: number; heading?: number } | null;
@@ -10,19 +10,30 @@ interface TrackingMapProps {
 }
 
 export default function TrackingMap({ location, isConnected, style }: TrackingMapProps) {
-  // Arrow icon (SVG or simple shape) could be used here. 
-  // For simplicity, we can use a custom view or image as the marker.
-  // Using a flat="true" marker allows it to rotate with the map/heading.
+  const mapRef = React.useRef<MapView>(null);
 
-  return (
-    <MapView
-      style={style}
-      initialRegion={location ? {
+  React.useEffect(() => {
+    if (location && mapRef.current) {
+      mapRef.current.animateToRegion({
         latitude: location.latitude,
         longitude: location.longitude,
         latitudeDelta: 0.01,
         longitudeDelta: 0.01,
-      } : undefined}
+      }, 1000);
+    }
+  }, [location]);
+
+  return (
+    <MapView
+      ref={mapRef}
+      style={style}
+      initialRegion={{
+        latitude: MAP_CONSTANTS.CENTER.latitude,
+        longitude: MAP_CONSTANTS.CENTER.longitude,
+        latitudeDelta: 0.05,
+        longitudeDelta: 0.05,
+      }}
+      minZoomLevel={MAP_CONSTANTS.MIN_ZOOM}
       mapType={Platform.OS === 'android' ? "none" : "standard"}
     >
       <UrlTile

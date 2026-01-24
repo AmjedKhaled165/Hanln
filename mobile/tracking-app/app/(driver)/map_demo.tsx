@@ -6,11 +6,18 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import io from 'socket.io-client';
 
+import { SOCKET_URL } from '../../utils/config';
+
 const LOCATION_TASK_NAME = 'background-location-task';
-const SOCKET_URL = Platform.OS === 'android' ? 'http://10.0.2.2:3000' : 'http://localhost:3000';
 
 // Initialize Socket
-const socket = io(SOCKET_URL);
+const socket = io(SOCKET_URL, {
+  transports: ['websocket', 'polling'],
+  reconnection: true,
+  reconnectionAttempts: Infinity,
+  reconnectionDelay: 1000,
+});
+
 
 // Define Background Task (Native Only)
 if (Platform.OS !== 'web') {

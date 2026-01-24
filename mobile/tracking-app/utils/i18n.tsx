@@ -30,6 +30,7 @@ export const translations = {
         save: 'حفظ',
         // Alerts & Errors
         alertv: 'تنبيه',
+        nameRequired: 'الاسم مطلوب',
         passLength: 'كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل',
         error: 'خطأ',
         passMismatch: 'كلمة المرور الجديدة غير متطابقة',
@@ -109,6 +110,7 @@ export const translations = {
         save: 'Save',
         // Alerts & Errors
         alertv: 'Alert',
+        nameRequired: 'Name is required',
         passLength: 'New password must be at least 6 characters',
         error: 'Error',
         passMismatch: 'New passwords do not match',

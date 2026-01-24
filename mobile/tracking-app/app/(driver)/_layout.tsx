@@ -1,5 +1,7 @@
-import { Tabs } from 'expo-router';
-import React from 'react';
+import { Tabs, useRouter } from 'expo-router';
+import React, { useEffect, useState } from 'react';
+import { View, ActivityIndicator } from 'react-native';
+import { SessionManager } from '../../utils/session';
 
 import { HapticTab } from '@/components/haptic-tab';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,6 +10,33 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 
 export default function TabLayout() {
   const colorScheme = useColorScheme();
+  const router = useRouter();
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    const checkRole = async () => {
+      try {
+        const session = await SessionManager.getSession();
+        if (!session || session.role !== 'driver') {
+          // Redirect unauthorized users
+          router.replace('/auth/login');
+        }
+      } catch (e) {
+        router.replace('/auth/login');
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    checkRole();
+  }, []);
+
+  if (isLoading) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+        <ActivityIndicator size="large" color="#504DFF" />
+      </View>
+    );
+  }
 
   return (
     <Tabs

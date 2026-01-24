@@ -4,14 +4,16 @@ import io, { Socket } from 'socket.io-client';
 import { SessionManager } from './session';
 import { AppState, Platform } from 'react-native';
 
-const SOCKET_URL = 'https://impression-toe-translations-organizing.trycloudflare.com';
+const SOCKET_URL = 'https://though-characteristic-sound-remember.trycloudflare.com';
 
+// Location data interface
 interface LocationData {
     latitude: number;
     longitude: number;
-    heading: number;
-    speed: number;
-    accuracy: number;
+    heading?: number;
+    speed?: number;
+    timestamp?: number;
+    accuracy?: number;
 }
 
 // Location tracking service for couriers
@@ -25,7 +27,7 @@ class LocationTrackingService {
 
     async initialize(courierId: string) {
         this.courierId = courierId;
-        
+
         // Initialize socket connection
         this.socket = io(SOCKET_URL, {
             transports: ['websocket', 'polling'],

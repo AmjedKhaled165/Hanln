@@ -11,40 +11,22 @@ const login = async (req, res, next) => {
     try {
         const { username, password, role } = req.body;
 
-        // Build query - search by username, phone, or email (full email or part before @)
+        // Build query - search by username, phone, or email
         let queryText = '';
         let queryParams = [];
 
-        // Check if input looks like an email
-        const isEmail = username.includes('@');
-        const usernamePart = isEmail ? username.split('@')[0] : null;
-
         if (role) {
-            // With role filter
-            if (isEmail) {
-                queryText = `SELECT * FROM users WHERE 
-                    (LOWER(username) = LOWER($1) OR phone = $1 OR LOWER(username) = LOWER($2)) 
-                    AND role = $3 AND is_active = true`;
-                queryParams = [username, usernamePart, role];
-            } else {
-                queryText = `SELECT * FROM users WHERE 
-                    (LOWER(username) = LOWER($1) OR phone = $1) 
-                    AND role = $2 AND is_active = true`;
-                queryParams = [username, role];
-            }
+            // With role filter - search username, phone, or email
+            queryText = `SELECT * FROM users WHERE 
+                (LOWER(username) = LOWER($1) OR phone = $1 OR LOWER(email) = LOWER($1)) 
+                AND role = $2 AND is_active = true`;
+            queryParams = [username, role];
         } else {
-            // Without role filter
-            if (isEmail) {
-                queryText = `SELECT * FROM users WHERE 
-                    (LOWER(username) = LOWER($1) OR phone = $1 OR LOWER(username) = LOWER($2)) 
-                    AND is_active = true`;
-                queryParams = [username, usernamePart];
-            } else {
-                queryText = `SELECT * FROM users WHERE 
-                    (LOWER(username) = LOWER($1) OR phone = $1) 
-                    AND is_active = true`;
-                queryParams = [username];
-            }
+            // Without role filter - search username, phone, or email
+            queryText = `SELECT * FROM users WHERE 
+                (LOWER(username) = LOWER($1) OR phone = $1 OR LOWER(email) = LOWER($1)) 
+                AND is_active = true`;
+            queryParams = [username];
         }
 
         const result = await query(queryText, queryParams);
@@ -93,6 +75,8 @@ const login = async (req, res, next) => {
                     name_ar: user.name_ar,
                     phone: user.phone,
                     role: user.role,
+                    email: user.email,
+                    avatar: user.avatar,
                     is_available: user.is_available,
                 },
                 token,
@@ -143,7 +127,7 @@ const refreshToken = async (req, res, next) => {
 const getCurrentUser = async (req, res, next) => {
     try {
         const result = await query(
-            `SELECT u.id, u.uuid, u.username, u.name_ar, u.phone, u.role, u.is_available, u.supervisor_id,
+            `SELECT u.id, u.uuid, u.username, u.name_ar, u.phone, u.role, u.email, u.avatar, u.is_available, u.supervisor_id,
               s.name_ar as supervisor_name
        FROM users u
        LEFT JOIN users s ON u.supervisor_id = s.id

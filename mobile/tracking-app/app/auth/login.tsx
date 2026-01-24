@@ -82,8 +82,9 @@ export default function LoginScreen() {
                 if (user.role === 'owner') appRole = 'owner';
                 else if (user.role === 'supervisor') appRole = 'manager';
                 else if (user.role === 'courier') appRole = 'driver';
-                
+
                 await SessionManager.login({
+                    userId: user.id,
                     username: user.username,
                     name: user.name_ar,
                     email: user.phone || '',
@@ -115,7 +116,9 @@ export default function LoginScreen() {
                 }
             }
         } catch (error: any) {
-            Alert.alert(isRTL ? 'خطأ' : 'Error', error.message || (isRTL ? 'بيانات الدخول غير صحيحة' : 'Invalid credentials'));
+            const prefix = isRTL ? 'فشل تسجيل الدخول: ' : 'Login Failed: ';
+            const msg = error.message || (isRTL ? 'بيانات الدخول غير صحيحة' : 'Invalid credentials');
+            Alert.alert(isRTL ? 'خطأ' : 'Error', prefix + msg);
         } finally {
             setIsLoading(false);
         }
@@ -183,7 +186,7 @@ export default function LoginScreen() {
                     </View>
 
                     {/* Remember Me */}
-                    <TouchableOpacity 
+                    <TouchableOpacity
                         style={[styles.rememberMeRow, { flexDirection: isRTL ? 'row' : 'row-reverse' }]}
                         onPress={() => setRememberMe(!rememberMe)}
                     >

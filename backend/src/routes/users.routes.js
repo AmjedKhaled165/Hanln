@@ -33,7 +33,7 @@ router.post('/', authorize('owner', 'supervisor'), createUserValidation, validat
  * @desc    Update user
  * @access  Owner only
  */
-router.put('/:id', authorize('owner'), usersController.updateUser);
+router.put('/:id', usersController.updateUser);
 
 /**
  * @route   DELETE /api/users/:id

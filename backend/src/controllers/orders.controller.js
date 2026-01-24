@@ -276,10 +276,10 @@ const createOrder = async (req, res, next) => {
  */
 const updateOrder = async (req, res, next) => {
     const client = await getClient();
-    
+
     try {
         await client.query('BEGIN');
-        
+
         const { id } = req.params;
         const {
             customer_name,
@@ -330,7 +330,7 @@ const updateOrder = async (req, res, next) => {
             );
             const currentItemIds = currentItems.rows.map(i => i.id);
             const newItemIds = items.filter(i => i.id).map(i => i.id);
-            
+
             // Delete removed items
             const itemsToDelete = currentItemIds.filter(cid => !newItemIds.includes(cid));
             if (itemsToDelete.length > 0) {
@@ -344,7 +344,7 @@ const updateOrder = async (req, res, next) => {
             for (const item of items) {
                 const itemPrice = item.unit_price || item.price || 0;
                 const itemTotal = itemPrice * (item.quantity || 1);
-                
+
                 if (item.id) {
                     // Update existing item
                     await client.query(
@@ -375,6 +375,17 @@ const updateOrder = async (req, res, next) => {
             subtotal = parseFloat(itemsTotal.rows[0].subtotal) || 0;
         }
 
+        // Determine effective status
+        let effectiveStatus = status;
+
+        // If courier changed but status wasn't explicitly set, reset to 'assigned'
+        // This ensures the new driver starts fresh and 'delivered' stats aren't carried over if reassigned
+        if (courier_id !== undefined && courier_id !== oldCourierId && !status) {
+            effectiveStatus = 'assigned';
+        } else if (!startDate && !effectiveStatus) {
+            effectiveStatus = oldOrder.status;
+        }
+
         // Calculate new total
         const newDeliveryFee = delivery_fee !== undefined ? parseFloat(delivery_fee) : parseFloat(oldOrder.delivery_fee);
         const newTotal = subtotal + newDeliveryFee;
@@ -398,7 +409,7 @@ const updateOrder = async (req, res, next) => {
             [
                 customer_name, customer_phone, delivery_address,
                 delivery_lat, delivery_lng, newDeliveryFee,
-                subtotal, newTotal, notes, status,
+                subtotal, newTotal, notes, effectiveStatus,
                 courier_id !== undefined ? courier_id : oldOrder.courier_id,
                 id
             ]
@@ -461,10 +472,10 @@ const updateOrder = async (req, res, next) => {
  */
 const deleteOrderPermanently = async (req, res, next) => {
     const client = await getClient();
-    
+
     try {
         await client.query('BEGIN');
-        
+
         const { id } = req.params;
 
         // Only owner can permanently delete
@@ -492,10 +503,10 @@ const deleteOrderPermanently = async (req, res, next) => {
 
         // Delete order items first
         await client.query('DELETE FROM order_items WHERE order_id = $1', [id]);
-        
+
         // Delete order history
         await client.query('DELETE FROM order_history WHERE order_id = $1', [id]);
-        
+
         // Delete order
         await client.query('DELETE FROM orders WHERE id = $1', [id]);
 
@@ -541,7 +552,7 @@ const updateOrderStatus = async (req, res, next) => {
 
         // Validate status transition and permissions
         const validTransitions = {
-            pending: ['assigned', 'cancelled'],
+            pending: ['assigned', 'picked_up', 'cancelled'],
             assigned: ['picked_up', 'cancelled'],
             picked_up: ['out_for_delivery', 'cancelled'],
             out_for_delivery: ['delivered', 'cancelled'],
@@ -604,12 +615,12 @@ const updateOrderStatus = async (req, res, next) => {
         if (io) {
             io.emit(`order-${id}`, { action: 'status_changed', status, message: statusMessages[status] });
             io.to(`track-${order.tracking_token}`).emit('status-update', { status, message: statusMessages[status] });
-            
+
             // Emit specific events for manager/owner notifications
             if (status === 'picked_up') {
                 console.log('📦 Emitting order-picked-up event for order:', id);
-                io.emit('order-picked-up', { 
-                    orderId: parseInt(id), 
+                io.emit('order-picked-up', {
+                    orderId: parseInt(id),
                     courierId: req.user.id,
                     message: statusMessages[status]
                 });
@@ -963,10 +974,10 @@ const getCourierOrders = async (req, res, next) => {
  */
 const updateOrderItemPrices = async (req, res, next) => {
     const client = await getClient();
-    
+
     try {
         await client.query('BEGIN');
-        
+
         const { id } = req.params;
         const { items } = req.body;
         const orderId = parseInt(id);
@@ -993,17 +1004,17 @@ const updateOrderItemPrices = async (req, res, next) => {
         for (const item of items) {
             const itemPrice = parseFloat(item.price) || 0;
             const itemId = parseInt(item.id);
-            
+
             // First get the quantity for this item
             const itemData = await client.query(
                 'SELECT quantity FROM order_items WHERE id = $1 AND order_id = $2',
                 [itemId, orderId]
             );
-            
+
             if (itemData.rows.length > 0) {
                 const quantity = parseInt(itemData.rows[0].quantity) || 1;
                 const totalPrice = itemPrice * quantity;
-                
+
                 await client.query(
                     `UPDATE order_items 
                      SET unit_price = $1, total_price = $2
@@ -1018,7 +1029,7 @@ const updateOrderItemPrices = async (req, res, next) => {
             'SELECT SUM(total_price) as subtotal FROM order_items WHERE order_id = $1',
             [orderId]
         );
-        
+
         const order = orderCheck.rows[0];
         const subtotal = parseFloat(itemsTotal.rows[0].subtotal) || 0;
         const total = subtotal + parseFloat(order.delivery_fee);
@@ -1033,18 +1044,18 @@ const updateOrderItemPrices = async (req, res, next) => {
         // Emit real-time event for price update
         const io = req.app.get('io');
         if (io) {
-            io.emit('order-prices-updated', { 
-                orderId: orderId, 
+            io.emit('order-prices-updated', {
+                orderId: orderId,
                 courierId: req.user.id,
                 subtotal,
                 total,
-                items 
+                items
             });
-            io.emit(`order-${orderId}`, { 
-                action: 'prices_updated', 
+            io.emit(`order-${orderId}`, {
+                action: 'prices_updated',
                 orderId: orderId,
                 subtotal,
-                total 
+                total
             });
         }
 
@@ -1064,10 +1075,10 @@ const updateOrderItemPrices = async (req, res, next) => {
  */
 const completeOrder = async (req, res, next) => {
     const client = await getClient();
-    
+
     try {
         await client.query('BEGIN');
-        
+
         const { id } = req.params;
         const { total_amount } = req.body;
         const orderId = parseInt(id);
@@ -1122,16 +1133,16 @@ const completeOrder = async (req, res, next) => {
         const io = req.app.get('io');
         console.log('📣 Emitting order-completed event for order:', orderId);
         if (io) {
-            io.emit('order-completed', { 
-                orderId: orderId, 
+            io.emit('order-completed', {
+                orderId: orderId,
                 courierId: courierId,
                 total: totalAmount,
                 order: updatedOrder.rows[0]
             });
-            io.emit(`order-${orderId}`, { 
-                action: 'completed', 
+            io.emit(`order-${orderId}`, {
+                action: 'completed',
                 orderId: orderId,
-                total: totalAmount 
+                total: totalAmount
             });
             console.log('📣 Event emitted successfully');
         } else {

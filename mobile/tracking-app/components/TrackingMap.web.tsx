@@ -1,19 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Platform, TouchableOpacity } from 'react-native';
+import { MAP_CONSTANTS } from '../utils/config';
 
 interface TrackingMapProps {
-    location: { latitude: number; longitude: number; heading?: number } | null;
-    isConnected: boolean;
-    style: any;
+  location: { latitude: number; longitude: number; heading?: number } | null;
+  isConnected: boolean;
+  style: any;
 }
 
 export default function TrackingMap({ location, isConnected, style }: TrackingMapProps) {
-    const iframeRef = useRef<HTMLIFrameElement>(null);
-    const [isFollowing, setIsFollowing] = useState(true); // Toggle for auto-follow
-    const [mapInitialized, setMapInitialized] = useState(false);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [isFollowing, setIsFollowing] = useState(true); // Toggle for auto-follow
+  const [mapInitialized, setMapInitialized] = useState(false);
 
-    // Initial Map HTML with Leaflet.js - starts at default location
-    const mapHtml = `
+  // Initial Map HTML with Leaflet.js - restricted to service area
+  const mapHtml = `
       <!DOCTYPE html>
       <html>
       <head>
@@ -23,7 +24,7 @@ export default function TrackingMap({ location, isConnected, style }: TrackingMa
         <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
         <style>
           body { margin: 0; padding: 0; }
-          #map { width: 100%; height: 100vh; }
+          #map { width: 100%; height: 100vh; background: #f0f0f0; }
           /* Navigation Arrow Style */
           .nav-arrow {
             width: 30px;
@@ -31,7 +32,7 @@ export default function TrackingMap({ location, isConnected, style }: TrackingMa
             display: flex;
             justify-content: center;
             align-items: center;
-            transition: transform 0.3s ease; /* Smooth rotation */
+            transition: transform 0.3s ease;
           }
           .nav-arrow svg {
             width: 100%;
@@ -43,7 +44,19 @@ export default function TrackingMap({ location, isConnected, style }: TrackingMa
       <body>
         <div id="map"></div>
         <script>
-          var map = L.map('map').setView([30.0444, 31.2357], 16);
+          // Setup service area boundaries
+          var southWest = L.latLng(${MAP_CONSTANTS.BOUNDS.south}, ${MAP_CONSTANTS.BOUNDS.west});
+          var northEast = L.latLng(${MAP_CONSTANTS.BOUNDS.north}, ${MAP_CONSTANTS.BOUNDS.east});
+          var bounds = L.latLngBounds(southWest, northEast);
+
+          var map = L.map('map', {
+            maxBounds: bounds,
+            maxBoundsViscosity: 1.0,
+            minZoom: ${MAP_CONSTANTS.MIN_ZOOM},
+            zoomControl: false
+          }).setView([${MAP_CONSTANTS.CENTER.latitude}, ${MAP_CONSTANTS.CENTER.longitude}], ${MAP_CONSTANTS.DEFAULT_ZOOM});
+          
+          L.control.zoom({ position: 'bottomright' }).addTo(map);
           var userHasInteracted = false;
           var isFollowing = true;
           
@@ -117,129 +130,123 @@ export default function TrackingMap({ location, isConnected, style }: TrackingMa
       </html>
     `;
 
-    // Send location updates to iframe without reloading
-    useEffect(() => {
-        if (location && iframeRef.current && iframeRef.current.contentWindow) {
-            const message = JSON.stringify({
-                type: 'updateLocation',
-                latitude: location.latitude,
-                longitude: location.longitude,
-                heading: location.heading || 0,
-                isFollowing: isFollowing
-            });
-            iframeRef.current.contentWindow.postMessage(message, '*');
-        }
-    }, [location, isFollowing]);
-
-    const handleCenterOnMarker = () => {
-        if (iframeRef.current && iframeRef.current.contentWindow) {
-            iframeRef.current.contentWindow.postMessage(JSON.stringify({ type: 'centerOnMarker' }), '*');
-        }
-    };
-
-    const toggleFollowing = () => {
-        const newValue = !isFollowing;
-        setIsFollowing(newValue);
-        if (iframeRef.current && iframeRef.current.contentWindow) {
-            iframeRef.current.contentWindow.postMessage(JSON.stringify({ type: 'setFollowing', value: newValue }), '*');
-        }
-    };
-
-    if (!location) {
-        return (
-            <View style={[style, styles.container]}>
-                <Text style={styles.text}>Waiting for location...</Text>
-                <Text style={styles.subtext}>
-                    Status: {isConnected ? 'Connected' : 'Disconnected'}
-                </Text>
-            </View>
-        );
+  // Send location updates to iframe without reloading
+  useEffect(() => {
+    if (location && iframeRef.current && iframeRef.current.contentWindow) {
+      const message = JSON.stringify({
+        type: 'updateLocation',
+        latitude: location.latitude,
+        longitude: location.longitude,
+        heading: location.heading || 0,
+        isFollowing: isFollowing
+      });
+      iframeRef.current.contentWindow.postMessage(message, '*');
     }
+  }, [location, isFollowing]);
 
+  const handleCenterOnMarker = () => {
+    if (iframeRef.current && iframeRef.current.contentWindow) {
+      iframeRef.current.contentWindow.postMessage(JSON.stringify({ type: 'centerOnMarker' }), '*');
+    }
+  };
+
+  const toggleFollowing = () => {
+    const newValue = !isFollowing;
+    setIsFollowing(newValue);
+    if (iframeRef.current && iframeRef.current.contentWindow) {
+      iframeRef.current.contentWindow.postMessage(JSON.stringify({ type: 'setFollowing', value: newValue }), '*');
+    }
+  };
+
+  if (!location) {
     return (
-        <View style={style}>
-            <iframe
-                ref={iframeRef}
-                width="100%"
-                height="100%"
-                frameBorder="0"
-                srcDoc={mapHtml}
-                style={{ border: 0 }}
-            />
-            {/* Center Button */}
-            <TouchableOpacity 
-                style={styles.centerButton} 
-                onPress={handleCenterOnMarker}
-            >
-                <Text style={styles.centerButtonText}>📍</Text>
-            </TouchableOpacity>
-            {/* Follow Toggle */}
-            <TouchableOpacity 
-                style={[styles.followButton, isFollowing ? styles.followActive : styles.followInactive]} 
-                onPress={toggleFollowing}
-            >
-                <Text style={styles.followButtonText}>{isFollowing ? '🔒' : '🔓'}</Text>
-            </TouchableOpacity>
-        </View>
+      <View style={[style, styles.container]}>
+        <Text style={styles.text}>Waiting for location...</Text>
+        <Text style={styles.subtext}>
+          Status: {isConnected ? 'Connected' : 'Disconnected'}
+        </Text>
+      </View>
     );
+  }
+
+  return (
+    <View style={style}>
+      <iframe
+        ref={iframeRef}
+        width="100%"
+        height="100%"
+        frameBorder="0"
+        srcDoc={mapHtml}
+        style={{ border: 0 }}
+      />
+      {/* Center Button */}
+      <TouchableOpacity
+        style={styles.centerButton}
+        onPress={handleCenterOnMarker}
+      >
+        <Text style={styles.centerButtonText}>📍</Text>
+      </TouchableOpacity>
+      {/* Follow Toggle */}
+      <TouchableOpacity
+        style={[styles.followButton, isFollowing ? styles.followActive : styles.followInactive]}
+        onPress={toggleFollowing}
+      >
+        <Text style={styles.followButtonText}>{isFollowing ? '🔒' : '🔓'}</Text>
+      </TouchableOpacity>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
-    container: {
-        backgroundColor: '#f0f0f0',
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    text: {
-        fontSize: 18,
-        fontWeight: 'bold',
-        marginBottom: 10,
-    },
-    subtext: {
-        fontSize: 14,
-        color: '#666',
-    },
-    centerButton: {
-        position: 'absolute',
-        bottom: 80,
-        right: 10,
-        width: 44,
-        height: 44,
-        borderRadius: 22,
-        backgroundColor: 'white',
-        justifyContent: 'center',
-        alignItems: 'center',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.25,
-        shadowRadius: 3.84,
-        elevation: 5,
-    },
-    centerButtonText: {
-        fontSize: 20,
-    },
-    followButton: {
-        position: 'absolute',
-        bottom: 130,
-        right: 10,
-        width: 44,
-        height: 44,
-        borderRadius: 22,
-        justifyContent: 'center',
-        alignItems: 'center',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.25,
-        shadowRadius: 3.84,
-        elevation: 5,
-    },
-    followActive: {
-        backgroundColor: '#4CAF50',
-    },
-    followInactive: {
-        backgroundColor: '#fff',
-    },
-    followButtonText: {
-        fontSize: 18,
-    },
+  container: {
+    backgroundColor: '#f0f0f0',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  text: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    marginBottom: 10,
+  },
+  subtext: {
+    fontSize: 14,
+    color: '#666',
+  },
+  centerButton: {
+    position: 'absolute',
+    bottom: 80,
+    right: 10,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'white',
+    justifyContent: 'center',
+    alignItems: 'center',
+    boxShadow: '0px 2px 3.84px rgba(0,0,0,0.25)',
+    elevation: 5,
+  },
+  centerButtonText: {
+    fontSize: 20,
+  },
+  followButton: {
+    position: 'absolute',
+    bottom: 130,
+    right: 10,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    justifyContent: 'center',
+    alignItems: 'center',
+    boxShadow: '0px 2px 3.84px rgba(0,0,0,0.25)',
+    elevation: 5,
+  },
+  followActive: {
+    backgroundColor: '#4CAF50',
+  },
+  followInactive: {
+    backgroundColor: '#fff',
+  },
+  followButtonText: {
+    fontSize: 18,
+  },
 });

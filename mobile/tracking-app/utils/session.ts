@@ -6,6 +6,8 @@ const SESSION_KEY = 'user_session';
 const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
 
 export interface UserSession {
+    id?: number;
+    userId?: number; // Add alias if needed or just use id
     username: string;
     email?: string; // Added email field
     role: 'owner' | 'manager' | 'driver' | 'greengrocer' | 'butcher' | 'customer'; // Updated roles from signup
@@ -33,6 +35,16 @@ export const SessionManager = {
         try {
             const data = await AsyncStorage.getItem(SESSION_KEY);
             if (!data) return null;
+
+            // Verify we also have an auth token
+            const { getAuthToken } = require('./api');
+            const token = await getAuthToken();
+
+            if (!token) {
+                console.warn('SessionManager: Session exists but auth token is missing. Forcing logout.');
+                await SessionManager.logout();
+                return null;
+            }
 
             const session: UserSession = JSON.parse(data);
             const now = Date.now();
@@ -96,11 +108,16 @@ export const SessionManager = {
             // Stop location tracking for couriers before logout
             locationService.disconnect();
             console.log('Location tracking stopped on logout');
-            
+
+            // Clear token from API and Storage
+            const { authApi } = require('./api');
+            authApi.logout();
+
             await AsyncStorage.removeItem(SESSION_KEY);
             router.replace('/auth/login');
         } catch (e) {
             console.error('Failed to logout', e);
+            throw e; // Propagate error for UI handling
         }
     }
 };

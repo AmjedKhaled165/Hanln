@@ -34,10 +34,10 @@ export default function CreateOrderScreen() {
         text: { color: colors.text },
         subText: { color: colors.subText },
         card: { backgroundColor: colors.card },
-        input: { 
-            backgroundColor: isDark ? '#2C2C2C' : '#f5f5f5', 
-            borderColor: colors.border, 
-            color: colors.text 
+        input: {
+            backgroundColor: isDark ? '#2C2C2C' : '#f5f5f5',
+            borderColor: colors.border,
+            color: colors.text
         },
     };
 
@@ -52,7 +52,7 @@ export default function CreateOrderScreen() {
     };
 
     const updateItem = (id: number, field: keyof OrderItem, value: string) => {
-        setItems(items.map(item => 
+        setItems(items.map(item =>
             item.id === id ? { ...item, [field]: value } : item
         ));
     };
@@ -75,7 +75,7 @@ export default function CreateOrderScreen() {
             Alert.alert(isRTL ? 'تنبيه' : 'Alert', isRTL ? 'يرجى إدخال سعر التوصيل' : 'Please enter delivery fee');
             return;
         }
-        
+
         const validItems = items.filter(item => item.name.trim());
         if (validItems.length === 0) {
             Alert.alert(isRTL ? 'تنبيه' : 'Alert', isRTL ? 'يرجى إضافة منتج واحد على الأقل' : 'Please add at least one item');
@@ -100,18 +100,35 @@ export default function CreateOrderScreen() {
             };
 
             const result = await ordersApi.createOrder(orderData);
-            
+
             if (result.success) {
                 Alert.alert(
-                    isRTL ? 'تم بنجاح' : 'Success',
-                    isRTL ? 'تم إرسال الطلب للمندوب' : 'Order sent to driver',
-                    [{ text: isRTL ? 'حسناً' : 'OK', onPress: () => router.back() }]
+                    isRTL ? 'نجاح' : 'Success',
+                    isRTL ? 'تم إرسال الطلب للمندوب بنجاح' : 'Order sent successfully',
+                    [{
+                        text: isRTL ? 'تم' : 'OK',
+                        onPress: () => {
+                            // Force navigation back to the driver details screen
+                            // router.back() might not work if stack is weird, so we explicit navigate
+                            // Cast to any to avoid strict typing issues with dynamic routes if needed
+                            router.navigate({
+                                pathname: '/(manager)/driver/[id]',
+                                params: { id: driverId }
+                            } as any);
+                        }
+                    }]
                 );
             } else {
-                Alert.alert(isRTL ? 'خطأ' : 'Error', result.message || 'Failed to create order');
+                Alert.alert(
+                    isRTL ? 'فشل الإرسال' : 'Failed',
+                    result.message || (isRTL ? 'حدث خطأ أثناء إرسال الطلب' : 'Failed to send order')
+                );
             }
         } catch (error: any) {
-            Alert.alert(isRTL ? 'خطأ' : 'Error', error.message || 'Something went wrong');
+            Alert.alert(
+                isRTL ? 'خطأ' : 'Error',
+                error.message || (isRTL ? 'حدث خطأ غير متوقع' : 'Unexpected error')
+            );
         } finally {
             setIsLoading(false);
         }
@@ -198,7 +215,7 @@ export default function CreateOrderScreen() {
                     <View style={[styles.hintBox, { backgroundColor: isDark ? '#2a2a4a' : '#E3F2FD' }]}>
                         <Ionicons name="information-circle" size={20} color="#2196F3" />
                         <Text style={[styles.hintText, { color: isDark ? '#90CAF9' : '#1565C0' }]}>
-                            {isRTL 
+                            {isRTL
                                 ? '📝 أدخل اسم المنتج والكمية، والمندوب سيحدد السعر عند الشراء'
                                 : '📝 Enter product name & quantity. Driver will set prices when shopping'}
                         </Text>
@@ -277,7 +294,7 @@ export default function CreateOrderScreen() {
                 </View>
 
                 {/* Submit Button */}
-                <TouchableOpacity 
+                <TouchableOpacity
                     style={[styles.submitBtn, isLoading && styles.submitBtnDisabled]}
                     onPress={handleSubmit}
                     disabled={isLoading}
@@ -302,9 +319,9 @@ export default function CreateOrderScreen() {
 
 const styles = StyleSheet.create({
     container: { flex: 1 },
-    header: { 
-        flexDirection: 'row', 
-        alignItems: 'center', 
+    header: {
+        flexDirection: 'row',
+        alignItems: 'center',
         justifyContent: 'space-between',
         paddingHorizontal: 15,
         paddingVertical: 15,
@@ -313,24 +330,24 @@ const styles = StyleSheet.create({
     backBtn: { padding: 5 },
     headerTitle: { fontSize: 18, fontWeight: 'bold' },
     content: { flex: 1, padding: 15 },
-    card: { 
-        borderRadius: 16, 
-        padding: 20, 
+    card: {
+        borderRadius: 16,
+        padding: 20,
         marginBottom: 15,
         shadowColor: '#000',
         shadowOpacity: 0.05,
         shadowRadius: 5,
         elevation: 2,
     },
-    driverBadge: { 
-        alignItems: 'center', 
+    driverBadge: {
+        alignItems: 'center',
         justifyContent: 'center',
         padding: 10,
     },
     driverName: { fontSize: 18, fontWeight: 'bold' },
     sectionTitle: { fontSize: 16, fontWeight: 'bold', marginBottom: 15 },
-    sectionHeader: { 
-        justifyContent: 'space-between', 
+    sectionHeader: {
+        justifyContent: 'space-between',
         alignItems: 'center',
         marginBottom: 5,
     },
@@ -345,34 +362,34 @@ const styles = StyleSheet.create({
     },
     textArea: { minHeight: 80, textAlignVertical: 'top' },
     hint: { fontSize: 12, fontStyle: 'italic', marginBottom: 15 },
-    hintBox: { 
-        flexDirection: 'row', 
-        alignItems: 'center', 
-        padding: 12, 
-        borderRadius: 10, 
-        marginBottom: 15 
+    hintBox: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: 12,
+        borderRadius: 10,
+        marginBottom: 15
     },
-    hintText: { 
-        fontSize: 13, 
-        marginLeft: 8, 
-        flex: 1 
+    hintText: {
+        fontSize: 13,
+        marginLeft: 8,
+        flex: 1
     },
     addBtn: { padding: 5 },
-    itemCard: { 
-        borderWidth: 1, 
-        borderRadius: 12, 
-        padding: 15, 
+    itemCard: {
+        borderWidth: 1,
+        borderRadius: 12,
+        padding: 15,
         marginBottom: 15,
         borderStyle: 'dashed',
     },
-    itemHeader: { 
-        justifyContent: 'space-between', 
+    itemHeader: {
+        justifyContent: 'space-between',
         alignItems: 'center',
         marginBottom: 10,
     },
     itemNumber: { fontWeight: '600' },
     row: { marginTop: 10 },
-    qtyInput: { 
+    qtyInput: {
         backgroundColor: '#E3F2FD',
         borderColor: '#2196F3',
         fontWeight: 'bold',

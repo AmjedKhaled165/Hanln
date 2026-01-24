@@ -11,7 +11,7 @@ const getUsers = async (req, res, next) => {
 
         let queryText = `
       SELECT u.id, u.uuid, u.username, u.name_ar, u.phone, u.role, 
-             u.supervisor_id, u.is_active, u.is_available, u.created_at,
+             u.supervisor_id, u.is_active, u.is_available, u.created_at, u.avatar,
              s.name_ar as supervisor_name
       FROM users u
       LEFT JOIN users s ON u.supervisor_id = s.id
@@ -69,7 +69,7 @@ const getUserById = async (req, res, next) => {
 
         const result = await query(
             `SELECT u.id, u.uuid, u.username, u.name_ar, u.phone, u.role,
-              u.supervisor_id, u.is_active, u.is_available, u.created_at,
+              u.supervisor_id, u.is_active, u.is_available, u.created_at, u.avatar,
               s.name_ar as supervisor_name
        FROM users u
        LEFT JOIN users s ON u.supervisor_id = s.id
@@ -157,10 +157,34 @@ const createUser = async (req, res, next) => {
 const updateUser = async (req, res, next) => {
     try {
         const { id } = req.params;
-        const { name_ar, phone, role, supervisor_id, is_active, password } = req.body;
+        const { username, name_ar, phone, role, supervisor_id, is_active, password } = req.body;
+        const requestingUser = req.user;
+
+        console.log(`[updateUser] Updating user ${id}. Avatar present: ${!!req.body.avatar}, Length: ${req.body.avatar?.length}`);
+
+        // Permission Check:
+        // 1. Owner can update anyone.
+        // 2. User can update themselves.
+        if (requestingUser.role !== 'owner' && requestingUser.id !== parseInt(id)) {
+            return res.status(403).json({
+                success: false,
+                message: 'غير مصرح لك بتعديل هذا الملف الشخصي', // Unauthorized
+            });
+        }
+
+        // Field Restrictions for Non-Owners:
+        if (requestingUser.role !== 'owner') {
+            // Non-owners cannot change role, is_active, or supervisor_id
+            if (role || is_active !== undefined || supervisor_id) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'غير مصرح لك بتعديل الصلاحيات', // Cannot change permissions
+                });
+            }
+        }
 
         // Check if user exists
-        const existingUser = await query('SELECT id, role FROM users WHERE id = $1', [id]);
+        const existingUser = await query('SELECT id, role, username FROM users WHERE id = $1', [id]);
 
         if (existingUser.rows.length === 0) {
             return res.status(404).json({
@@ -170,32 +194,63 @@ const updateUser = async (req, res, next) => {
         }
 
         // Prevent changing owner role or deactivating owner
-        if (existingUser.rows[0].role === 'owner' && (role !== 'owner' || is_active === false)) {
-            return res.status(403).json({
-                success: false,
-                message: 'لا يمكن تعديل صلاحيات المالك', // Cannot modify owner
-            });
+        // Only check if role or is_active is explicitly provided
+        if (existingUser.rows[0].role === 'owner') {
+            if ((role !== undefined && role !== 'owner') || is_active === false) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'لا يمكن تعديل صلاحيات المالك', // Cannot modify owner
+                });
+            }
+        }
+
+        // Check if new username is already taken (if changing username)
+        if (username && username !== existingUser.rows[0].username) {
+            const usernameCheck = await query('SELECT id FROM users WHERE username = $1 AND id != $2', [username, id]);
+            if (usernameCheck.rows.length > 0) {
+                return res.status(409).json({
+                    success: false,
+                    message: 'اسم المستخدم موجود بالفعل', // Username already exists
+                });
+            }
+        }
+
+        // Check if new email is already taken (if changing email)
+        if (req.body.email && req.body.email !== existingUser.rows[0].email) {
+            // Only check if email is not empty
+            if (req.body.email.trim() !== '') {
+                const emailCheck = await query('SELECT id FROM users WHERE email = $1 AND id != $2', [req.body.email, id]);
+                if (emailCheck.rows.length > 0) {
+                    return res.status(409).json({
+                        success: false,
+                        message: 'البريد الإلكتروني موجود بالفعل', // Email already exists
+                    });
+                }
+            }
         }
 
         let updateQuery = `
       UPDATE users SET
-        name_ar = COALESCE($1, name_ar),
-        phone = COALESCE($2, phone),
-        supervisor_id = $3,
-        is_active = COALESCE($4, is_active)
+        username = COALESCE($1, username),
+        name_ar = COALESCE($2, name_ar),
+        phone = COALESCE($3, phone),
+        supervisor_id = $4,
+        is_active = COALESCE($5, is_active),
+        email = COALESCE($6, email),
+        avatar = COALESCE($7, avatar)
     `;
-        const queryParams = [name_ar, phone, supervisor_id || null, is_active];
+        const queryParams = [username, name_ar, phone, supervisor_id || null, is_active, req.body.email, req.body.avatar];
 
         // Handle password change
         if (password) {
             const salt = await bcrypt.genSalt(10);
             const password_hash = await bcrypt.hash(password, salt);
-            updateQuery += `, password_hash = $5`;
+            updateQuery += `, password_hash = $8`;
             queryParams.push(password_hash);
         }
 
         queryParams.push(id);
-        updateQuery += ` WHERE id = $${queryParams.length} RETURNING id, uuid, username, name_ar, phone, role, supervisor_id, is_active, is_available`;
+        updateQuery += ` WHERE id = $${queryParams.length} RETURNING id, uuid, username, name_ar, phone, role, email, avatar, supervisor_id, is_active, is_available`;
 
         const result = await query(updateQuery, queryParams);
 
@@ -292,7 +347,7 @@ const toggleAvailability = async (req, res, next) => {
 const getAvailableCouriers = async (req, res, next) => {
     try {
         let queryText = `
-      SELECT id, uuid, name_ar, phone, is_available,
+      SELECT id, uuid, username, name_ar, avatar, phone, is_available,
              (SELECT COUNT(*) FROM orders WHERE courier_id = users.id AND status IN ('assigned', 'picked_up', 'out_for_delivery')) as active_orders
       FROM users
       WHERE role = 'courier' AND is_active = true AND is_available = true

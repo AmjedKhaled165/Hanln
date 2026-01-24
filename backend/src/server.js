@@ -43,8 +43,8 @@ app.use(cors({
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
 }));
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
 // Static files for invoices
 app.use('/invoices', express.static(path.join(__dirname, '../invoices')));
@@ -71,6 +71,10 @@ app.get('/track/:token', (req, res) => {
     res.sendFile(path.join(__dirname, '../public/tracking.html'));
 });
 
+// In-memory state for immediate updates upon subscription
+const driverLocations = new Map();
+const driverStatuses = new Map();
+
 // Socket.io connection handling
 io.on('connection', (socket) => {
     console.log('🔌 Client connected:', socket.id);
@@ -78,7 +82,24 @@ io.on('connection', (socket) => {
     // Driver sends location (for order tracking)
     socket.on('sendLocation', (data) => {
         const { orderId, courierId, latitude, longitude, heading, speed, accuracy } = data;
-        
+
+        // Cache the latest location
+        if (courierId) {
+            driverLocations.set(courierId, {
+                latitude,
+                longitude,
+                heading: heading || 0,
+                speed: speed || 0,
+                accuracy: accuracy || 0,
+                timestamp: new Date().toISOString()
+            });
+            // Also assume online if sending location
+            if (driverStatuses.get(courierId) !== 'online') {
+                driverStatuses.set(courierId, 'online');
+                io.emit('driver-status-changed', { driverId: courierId, status: 'online' });
+            }
+        }
+
         console.log(`📍 Received location from driver: ${courierId}`);
 
         // Broadcast to specific order room (e.g., 'order-123')
@@ -96,7 +117,7 @@ io.on('connection', (socket) => {
             const room = `driver-${courierId}`;
             const roomSockets = io.sockets.adapter.rooms.get(room);
             console.log(`📡 Broadcasting to room ${room}, clients in room: ${roomSockets ? roomSockets.size : 0}`);
-            
+
             io.to(room).emit('updateLocation', {
                 latitude,
                 longitude,
@@ -114,10 +135,16 @@ io.on('connection', (socket) => {
     socket.on('driver-online', (driverId) => {
         socket.join(`driver-${driverId}`);
         socket.driverId = driverId;
+        driverStatuses.set(driverId, 'online');
         console.log(`🚗 Driver ${driverId} is now online`);
-        
+
         // Notify managers that this driver is online
         io.emit('driver-status-changed', { driverId, status: 'online' });
+
+        // If we have a cached location, re-broadcast it to ensure freshness
+        if (driverLocations.has(driverId)) {
+            io.to(`driver-${driverId}`).emit('updateLocation', driverLocations.get(driverId));
+        }
     });
 
     // Manager joins to track a specific driver
@@ -126,6 +153,15 @@ io.on('connection', (socket) => {
         socket.join(room);
         const roomSockets = io.sockets.adapter.rooms.get(room);
         console.log(`👀 Manager ${socket.id} joined tracking for driver: ${driverId} (room: ${room}, total in room: ${roomSockets ? roomSockets.size : 0})`);
+
+        // IMMEDIATE UPDATE: Send cached state if available
+        if (driverStatuses.has(driverId)) {
+            socket.emit('driver-status-changed', { driverId, status: driverStatuses.get(driverId) });
+        }
+        if (driverLocations.has(driverId)) {
+            console.log(`🚀 Sending cached location to new watcher for ${driverId}`);
+            socket.emit('updateLocation', driverLocations.get(driverId));
+        }
     });
 
     // Customer joins order room to track
@@ -136,9 +172,10 @@ io.on('connection', (socket) => {
 
     socket.on('disconnect', () => {
         console.log('🔌 Client disconnected:', socket.id);
-        
+
         // If it was a driver, notify managers
         if (socket.driverId) {
+            driverStatuses.set(socket.driverId, 'offline');
             io.emit('driver-status-changed', { driverId: socket.driverId, status: 'offline' });
         }
     });

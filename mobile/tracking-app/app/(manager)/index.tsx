@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, Alert, ActivityIndicator, ScrollView, RefreshControl, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -8,104 +8,195 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../utils/theme';
 import { useLanguage } from '../../utils/i18n';
 import AddUserModal from '../../components/AddUserModal';
-import { usersApi } from '../../utils/api';
+import StatsCard from '../../components/StatsCard';
+import { getAuthToken } from '../../utils/api';
+import { API_BASE_URL } from '../../utils/config';
 
 export default function ManagerDashboard() {
     const router = useRouter();
     const { colors, isDark } = useTheme();
     const { t, isRTL } = useLanguage();
 
-    const [drivers, setDrivers] = useState<any[]>([]);
+    const [stats, setStats] = useState<any>(null);
+    const [period, setPeriod] = useState<'today' | 'week' | 'month'>('today');
     const [isLoading, setIsLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+
+    // Kept for adding drivers
     const [isAddModalVisible, setAddModalVisible] = useState(false);
 
-    const fetchDrivers = useCallback(async () => {
+    const fetchStats = async () => {
         try {
-            setIsLoading(true);
-            const result = await usersApi.getDrivers();
+            const token = await getAuthToken();
+            if (!token) return;
+
+            const response = await fetch(`${API_BASE_URL}/analytics/manager/team?period=${period}`, {
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json'
+                }
+            });
+
+            const result = await response.json();
             if (result.success) {
-                setDrivers(result.data || []);
+                setStats(result.data);
             }
         } catch (error) {
-            console.error('Error fetching drivers:', error);
+            console.error('Error fetching manager stats:', error);
         } finally {
             setIsLoading(false);
+            setRefreshing(false);
         }
-    }, []);
+    };
 
     useEffect(() => {
-        fetchDrivers();
-    }, [fetchDrivers]);
+        setIsLoading(true);
+        fetchStats();
+    }, [period]);
+
+    const onRefresh = () => {
+        setRefreshing(true);
+        fetchStats();
+    };
 
     const dynamicStyles = {
         container: { backgroundColor: colors.background },
         text: { color: colors.text },
         subText: { color: colors.subText },
         card: { backgroundColor: colors.card },
+        activeTab: { backgroundColor: 'white' },
+        inactiveTab: { backgroundColor: 'rgba(255,255,255,0.2)' },
+        activeTabText: { color: '#504DFF' },
+        inactiveTabText: { color: 'white' }
     };
+
+    const periods = [
+        { key: 'today', label: isRTL ? 'اليوم' : 'Today' },
+        { key: 'week', label: isRTL ? 'هذا الأسبوع' : 'This Week' },
+        { key: 'month', label: isRTL ? 'هذا الشهر' : 'This Month' },
+    ];
 
     const renderDriver = ({ item }: { item: any }) => (
         <TouchableOpacity
             style={[styles.card, dynamicStyles.card]}
-            onPress={() => item.is_available ? router.push(`/(manager)/driver/${item.id}?driverName=${item.name_ar}&driverUsername=${item.username}`) : Alert.alert('', isRTL ? 'المندوب غير متاح حالياً' : 'Driver unavailable')}
+            onPress={() => router.push({ pathname: '/(manager)/driver/[id]', params: { id: item.id, driverName: item.name_ar, driverUsername: item.username } })}
         >
             <View style={[styles.cardRow, { flexDirection: isRTL ? 'row' : 'row-reverse' }]}>
+                <Image
+                    source={{ uri: item.avatar || ('https://ui-avatars.com/api/?name=' + (item.name_ar || item.name) + '&background=random') }}
+                    style={styles.avatar}
+                />
+
                 <View style={[styles.driverInfo, { alignItems: isRTL ? 'flex-start' : 'flex-end' }]}>
                     <Text style={[styles.driverName, dynamicStyles.text]}>{item.name_ar || item.name}</Text>
-                    <View style={[styles.statusRow, { flexDirection: isRTL ? 'row-reverse' : 'row' }]}>
-                        <View style={[styles.statusDot, item.is_available ? styles.activeDot : styles.offlineDot]} />
-                        <Text style={[styles.statusText, dynamicStyles.subText]}>{item.is_available ? (isRTL ? 'متاح' : 'Available') : (isRTL ? 'غير متاح' : 'Unavailable')}</Text>
+                    <View style={[styles.statsRow, { flexDirection: isRTL ? 'row' : 'row-reverse' }]}>
+                        <Text style={[styles.statLabel, { color: colors.subText }]}>{isRTL ? 'الطلبات:' : 'Orders:'} <Text style={{ fontWeight: 'bold', color: colors.text }}>{item.delivered}</Text></Text>
+                        <Text style={[styles.statLabel, { color: colors.subText }]}> | </Text>
+                        <Text style={[styles.statLabel, { color: colors.subText }]}>{isRTL ? 'الأرباح:' : 'Rev:'} <Text style={{ color: '#4CAF50', fontWeight: 'bold' }}>{parseFloat(item.delivery_fees || '0').toFixed(0)}</Text></Text>
                     </View>
                 </View>
-                <Image
-                    source={{ uri: 'https://ui-avatars.com/api/?name=' + (item.name_ar || item.name) + '&background=random' }}
-                    style={[styles.avatar, { marginLeft: isRTL ? 15 : 0, marginRight: isRTL ? 0 : 15 }]}
-                />
+                <Ionicons name={isRTL ? "chevron-back" : "chevron-forward"} size={20} color={colors.subText} />
             </View>
         </TouchableOpacity>
     );
 
     return (
         <SafeAreaView style={[styles.container, dynamicStyles.container]}>
-            <StatusBar style={isDark ? 'light' : 'light'} />
+            <StatusBar style="light" />
 
-            {/* Gradient Header */}
             <LinearGradient
                 colors={isDark ? ['#121212', '#2C2C2C'] : ['#624AF2', '#504DFF']}
                 style={styles.header}
             >
-                <View style={{ flexDirection: isRTL ? 'row' : 'row-reverse', justifyContent: 'space-between', alignItems: 'center' }}>
+                <View style={{ flexDirection: isRTL ? 'row' : 'row-reverse', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
                     <View>
-                        <Text style={styles.headerTitle}>{isRTL ? 'إدارة المناديب' : 'Driver Management'}</Text>
-                        <Text style={styles.subTitle}>{isRTL ? 'متابعة حية للأسطول' : 'Live Fleet Tracking'}</Text>
+                        <Text style={styles.headerTitle}>{isRTL ? 'لوحة القيادة' : 'Dashboard'}</Text>
+                        <Text style={styles.subTitle}>{isRTL ? 'إدارة الفريق والأداء' : 'Team Management & Performance'}</Text>
                     </View>
                     <TouchableOpacity onPress={() => router.push({ pathname: '/profile/settings', params: { role: 'Manager' } })}>
                         <Ionicons name="settings-sharp" size={26} color="white" />
                     </TouchableOpacity>
                 </View>
+
+                {/* Period Toggles inside Header */}
+                <View style={[styles.toggleContainer, { flexDirection: isRTL ? 'row' : 'row-reverse' }]}>
+                    {periods.map((p) => (
+                        <TouchableOpacity
+                            key={p.key}
+                            style={[
+                                styles.toggleButton,
+                                period === p.key ? dynamicStyles.activeTab : dynamicStyles.inactiveTab
+                            ]}
+                            onPress={() => setPeriod(p.key as any)}
+                        >
+                            <Text style={[
+                                styles.toggleText,
+                                period === p.key ? dynamicStyles.activeTabText : dynamicStyles.inactiveTabText
+                            ]}>
+                                {p.label}
+                            </Text>
+                        </TouchableOpacity>
+                    ))}
+                </View>
             </LinearGradient>
 
-            {isLoading ? (
+            {isLoading && !stats ? (
                 <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
                     <ActivityIndicator size="large" color="#504DFF" />
-                    <Text style={[dynamicStyles.subText, { marginTop: 10 }]}>{isRTL ? 'جاري التحميل...' : 'Loading...'}</Text>
                 </View>
             ) : (
                 <FlatList
-                    data={drivers}
+                    data={stats?.drivers || []}
                     keyExtractor={item => item.id?.toString()}
                     renderItem={renderDriver}
                     contentContainerStyle={styles.listContent}
+                    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+                    ListHeaderComponent={
+                        stats?.summary && (
+                            <View style={styles.summaryContainer}>
+                                <View style={{ flexDirection: isRTL ? 'row' : 'row-reverse', gap: 10, marginBottom: 10 }}>
+                                    <StatsCard
+                                        title={isRTL ? 'إجمالي الدخل' : 'Total Revenue'}
+                                        value={`${parseFloat(stats.summary.total_delivery_fees || '0').toFixed(0)}`}
+                                        icon="cash"
+                                        color="#4CAF50"
+                                    />
+                                    <StatsCard
+                                        title={isRTL ? 'المبيعات' : 'Sales'}
+                                        value={`${parseFloat(stats.summary.total_sales || '0').toFixed(0)}`}
+                                        icon="cart"
+                                        color="#2196F3"
+                                    />
+                                </View>
+                                <View style={{ flexDirection: isRTL ? 'row' : 'row-reverse', gap: 10 }}>
+                                    <StatsCard
+                                        title={isRTL ? 'طلبات ناجحة' : 'Delivered'}
+                                        value={stats.summary.delivered}
+                                        icon="checkmark-done"
+                                        color={colors.tint}
+                                    />
+                                    <StatsCard
+                                        title={isRTL ? 'المناديب' : 'Drivers'}
+                                        value={stats.summary.total_drivers}
+                                        icon="people"
+                                        color="#FF9800"
+                                    />
+                                </View>
+                                <Text style={[styles.sectionTitle, dynamicStyles.text, { textAlign: isRTL ? 'left' : 'right' }]}>
+                                    {isRTL ? 'أداء المناديب' : 'Driver Performance'}
+                                </Text>
+                            </View>
+                        )
+                    }
                     ListEmptyComponent={
                         <View style={{ padding: 30, alignItems: 'center' }}>
-                            <Ionicons name="car-outline" size={50} color={colors.subText} />
-                            <Text style={[dynamicStyles.subText, { marginTop: 10 }]}>{isRTL ? 'لا يوجد مناديب' : 'No drivers found'}</Text>
+                            <Text style={[dynamicStyles.subText]}>{isRTL ? 'لا يوجد بيانات' : 'No data available'}</Text>
                         </View>
                     }
                 />
             )}
 
-            {/* FAB for Add Driver */}
+            {/* FABS */}
             <TouchableOpacity
                 style={[styles.fab, { backgroundColor: '#504DFF', left: isRTL ? 20 : undefined, right: isRTL ? undefined : 20 }]}
                 onPress={() => setAddModalVisible(true)}
@@ -113,7 +204,6 @@ export default function ManagerDashboard() {
                 <Ionicons name="add" size={30} color="white" />
             </TouchableOpacity>
 
-            {/* FAB for Orders Management */}
             <TouchableOpacity
                 style={[styles.fab, { backgroundColor: '#FF6B35', left: isRTL ? 20 : undefined, right: isRTL ? undefined : 20, bottom: 100 }]}
                 onPress={() => router.push('/(manager)/orders')}
@@ -124,7 +214,7 @@ export default function ManagerDashboard() {
             <AddUserModal
                 visible={isAddModalVisible}
                 onClose={() => setAddModalVisible(false)}
-                onUserAdded={fetchDrivers}
+                onUserAdded={onRefresh}
                 role="driver"
             />
         </SafeAreaView>
@@ -158,65 +248,65 @@ const styles = StyleSheet.create({
         color: 'rgba(255,255,255,0.8)',
         textAlign: 'center',
     },
+    toggleContainer: {
+        justifyContent: 'center',
+        gap: 10,
+    },
+    toggleButton: {
+        paddingVertical: 8,
+        paddingHorizontal: 16,
+        borderRadius: 20,
+    },
+    toggleText: {
+        fontWeight: '600',
+        fontSize: 14,
+    },
     listContent: {
         padding: 16,
         paddingTop: 0,
+        paddingBottom: 100, // Space for FABs
+    },
+    summaryContainer: {
+        marginBottom: 20,
+    },
+    sectionTitle: {
+        fontSize: 18,
+        fontWeight: 'bold',
+        marginTop: 15,
+        marginBottom: 10,
     },
     card: {
         borderRadius: 20,
-        padding: 20,
-        marginBottom: 16,
+        padding: 15,
+        marginBottom: 12,
         shadowColor: '#000',
-        shadowOpacity: 0.08,
-        shadowRadius: 15,
-        elevation: 3,
+        shadowOpacity: 0.05,
+        shadowRadius: 10,
+        elevation: 2,
     },
     cardRow: {
         alignItems: 'center',
+        justifyContent: 'space-between',
     },
     avatar: {
         width: 50,
         height: 50,
         borderRadius: 25,
+        marginHorizontal: 15,
     },
     driverInfo: {
         flex: 1,
     },
     driverName: {
-        fontSize: 18,
+        fontSize: 16,
         fontWeight: 'bold',
-        marginBottom: 5,
+        marginBottom: 4,
     },
-    statusRow: {
+    statsRow: {
         alignItems: 'center',
     },
-    statusText: {
-        fontSize: 14,
-        marginHorizontal: 6,
-    },
-    statusDot: {
-        width: 10,
-        height: 10,
-        borderRadius: 5,
-    },
-    activeDot: {
-        backgroundColor: '#4CAF50',
-    },
-    offlineDot: {
-        backgroundColor: '#9E9E9E',
-    },
-    activeOrderContainer: {
-        marginTop: 15,
-        paddingTop: 15,
-        borderTopWidth: 1,
-        justifyContent: 'space-between',
-    },
-    orderText: {
-        color: '#504DFF',
-        fontWeight: 'bold',
-    },
-    locationText: {
-        fontSize: 12,
+    statLabel: {
+        fontSize: 13,
     },
     fab: {
         position: 'absolute',

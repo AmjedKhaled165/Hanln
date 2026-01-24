@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../utils/theme';
 import { useLanguage } from '../../utils/i18n';
 import AddUserModal from '../../components/AddUserModal';
+import EditUserModal from '../../components/EditUserModal';
 import { usersApi } from '../../utils/api';
 
 export default function ManagersListScreen() {
@@ -16,6 +17,7 @@ export default function ManagersListScreen() {
     const [managers, setManagers] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isAddModalVisible, setAddModalVisible] = useState(false);
+    const [editingUser, setEditingUser] = useState<any>(null);
 
     const fetchManagers = useCallback(async () => {
         try {
@@ -64,6 +66,12 @@ export default function ManagersListScreen() {
                     style={[styles.avatar, { marginLeft: isRTL ? 15 : 0, marginRight: isRTL ? 0 : 15 }]}
                 />
             </View>
+            <View style={[styles.actionRow, { flexDirection: isRTL ? 'row' : 'row-reverse' }]}>
+                <TouchableOpacity onPress={() => setEditingUser(item)} style={styles.editButton}>
+                    <Ionicons name="create-outline" size={18} color="#504DFF" />
+                    <Text style={[styles.editButtonText, { color: '#504DFF' }]}>{isRTL ? 'تعديل' : 'Edit'}</Text>
+                </TouchableOpacity>
+            </View>
         </TouchableOpacity>
     );
 
@@ -110,6 +118,13 @@ export default function ManagersListScreen() {
                 onClose={() => setAddModalVisible(false)}
                 onUserAdded={fetchManagers}
                 role="manager"
+            />
+
+            <EditUserModal
+                visible={!!editingUser}
+                user={editingUser}
+                onClose={() => setEditingUser(null)}
+                onSave={fetchManagers}
             />
         </SafeAreaView>
     );
@@ -191,5 +206,22 @@ const styles = StyleSheet.create({
     offlineDot: { backgroundColor: '#9E9E9E' },
     statusText: {
         fontSize: 12,
-    }
+    },
+    actionRow: {
+        marginTop: 10,
+        justifyContent: 'flex-end',
+    },
+    editButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 6,
+        backgroundColor: 'rgba(80, 77, 255, 0.1)',
+    },
+    editButtonText: {
+        fontSize: 14,
+        fontWeight: '500',
+        marginLeft: 4,
+    },
 });

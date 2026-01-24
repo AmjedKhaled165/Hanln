@@ -8,6 +8,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { SessionManager } from '../../utils/session';
 import { useTheme } from '../../utils/theme';
 import { useLanguage } from '../../utils/i18n';
+import { usersApi, authApi } from '../../utils/api';
+import CustomAlertModal from '../../components/CustomAlertModal';
 
 export default function ProfileSettingsScreen() {
     const router = useRouter();
@@ -21,9 +23,43 @@ export default function ProfileSettingsScreen() {
     const [name, setName] = useState(params.name as string || 'User Name');
     const [email, setEmail] = useState('');
     const [avatar, setAvatar] = useState<string | null>(null);
+    const [userId, setUserId] = useState<number | null>(null);
 
     // Form State
     const [isEditing, setIsEditing] = useState(false);
+
+    // Alert State
+    const [alertConfig, setAlertConfig] = useState<{
+        visible: boolean;
+        title: string;
+        message: string;
+        type: 'success' | 'error' | 'warning' | 'info';
+        onConfirm?: () => void;
+        showCancel?: boolean;
+        confirmText?: string;
+        cancelText?: string;
+    }>({
+        visible: false,
+        title: '',
+        message: '',
+        type: 'info'
+    });
+
+    const showAlert = (title: string, message: string, type: 'success' | 'error' | 'warning' | 'info' = 'info', onConfirm?: () => void, showCancel = false, confirmText?: string, cancelText?: string) => {
+        setAlertConfig({
+            visible: true,
+            title,
+            message,
+            type,
+            onConfirm: () => {
+                if (onConfirm) onConfirm();
+                setAlertConfig(prev => ({ ...prev, visible: false }));
+            },
+            showCancel,
+            confirmText,
+            cancelText
+        });
+    };
 
     // Inputs
     const [oldPassword, setOldPassword] = useState('');
@@ -42,6 +78,40 @@ export default function ProfileSettingsScreen() {
                 if (session.username) setUsername(session.username);
                 if (session.email) setEmail(session.email);
                 if (session.role) setRole(session.role);
+
+                // Get userId and other details from session or fetch from API
+                if (session.userId) {
+                    setUserId(session.userId);
+                }
+
+                // Always fetch latest user data from API to ensure we have the most up-to-date info (especially email)
+                try {
+                    const userResult = await authApi.getCurrentUser();
+                    if (userResult.success && userResult.data) {
+                        const userData = userResult.data;
+
+                        // Update local state with fresh data
+                        setUserId(userData.id);
+                        setName(userData.name_ar);
+                        setUsername(userData.username);
+                        if (userData.email) setEmail(userData.email);
+                        if (userData.avatar) setAvatar(userData.avatar);
+                        setRole(userData.role);
+
+                        // Update session with fresh data
+                        await SessionManager.updateSession({
+                            userId: userData.id,
+                            id: userData.id,
+                            username: userData.username,
+                            name: userData.name_ar,
+                            email: userData.email,
+                            avatar: userData.avatar,
+                            role: userData.role as any
+                        });
+                    }
+                } catch (e) {
+                    console.log('Failed to fetch latest user data:', e);
+                }
             }
         };
         loadSession();
@@ -62,83 +132,132 @@ export default function ProfileSettingsScreen() {
             if (result.assets[0].base64) {
                 const uri = `data:image/jpeg;base64,${result.assets[0].base64}`;
                 setAvatar(uri);
-            } else {
+            } else if (result.assets[0].uri) {
                 setAvatar(result.assets[0].uri);
             }
         }
     };
 
     const handleUpdate = async () => {
-        console.log('handleUpdate: Started');
-
-        // 1. Validate Form
-        if (newPassword && newPassword.length < 6) {
-            if (Platform.OS === 'web') window.alert(t.passLength);
-            else Alert.alert(t.alertv, t.passLength);
+        if (!isEditing) {
+            setIsEditing(true);
             return;
         }
+
+        // 1. Validate inputs
+        if (!name.trim()) {
+            showAlert(t.error, t.nameRequired, 'error');
+            return;
+        }
+
+        console.log('handleUpdate: Started');
+        console.log('handleUpdate: userId =', userId);
+
+        // 2. Validate old password is required ONLY for password change
+        if (newPassword && !oldPassword) {
+            showAlert(t.error, t.currentPassword + ' ' + (isRTL ? 'مطلوب لتغيير كلمة المرور' : 'required to change password'), 'error');
+            return;
+        }
+
+        if (newPassword && newPassword.length < 6) {
+            showAlert(t.error, t.passLength || (isRTL ? 'كلمة المرور قصيرة جداً' : 'Password too short'), 'error');
+            return;
+        }
+
         if (newPassword !== confirmPassword) {
-            if (Platform.OS === 'web') window.alert(t.passMismatch);
-            else Alert.alert(t.error, t.passMismatch);
+            showAlert(t.error, t.passMismatch || (isRTL ? 'كلمات المرور غير متطابقة' : 'Passwords do not match'), 'error');
             return;
         }
 
         try {
-            console.log('handleUpdate: Calling SessionManager...');
+            console.log('handleUpdate: Calling backend API...');
+            console.log('handleUpdate: Values:', { userId, newName, newUsername, newPassword: newPassword ? '***' : '' });
 
-            // Explicitly use the returned success boolean
-            const success = await SessionManager.updateSession({
-                username: newUsername || username,
-                name: newName || name,
-                email: newEmail || email,
-                avatar: avatar || undefined
-            });
+            // 3. Update user profile in database (username, name, email, password)
+            if (userId && (newName || newUsername || newEmail || newPassword || avatar)) {
+                const updateData: any = {};
 
-            console.log('handleUpdate: Result ->', success);
+                if (newName) updateData.name_ar = newName.trim();
+                if (newUsername) updateData.username = newUsername.trim();
+                if (newEmail) updateData.email = newEmail.trim();
+                if (avatar) updateData.avatar = avatar; // Include avatar in update
+                if (newPassword) updateData.password = newPassword;
 
-            if (success) {
-                const onSuccess = () => {
-                    setIsEditing(false);
-                    if (newUsername) setUsername(newUsername);
-                    if (newName) setName(newName);
-                    if (newEmail) setEmail(newEmail);
-                    setOldPassword('');
-                    setNewPassword('');
-                    setNewName('');
-                    setNewEmail('');
-                    setNewUsername('');
-                    setConfirmPassword('');
-                };
+                console.log('handleUpdate: Updating user with:', updateData);
 
-                if (Platform.OS === 'web') {
-                    window.alert(t.dataUpdated);
-                    onSuccess();
-                } else {
-                    Alert.alert(t.success, t.dataUpdated, [
-                        { text: t.ok, onPress: onSuccess }
-                    ]);
+                const result = await usersApi.updateUser(userId, updateData);
+                console.log('handleUpdate: User update result ->', result);
+
+                if (!result.success) {
+                    throw new Error(result.message || 'Failed to update user');
                 }
+
+                // Update session with new data from backend result
+                await SessionManager.updateSession({
+                    name: result.data?.name_ar || newName || name,
+                    username: result.data?.username || newUsername || username,
+                    email: result.data?.email || newEmail || email,
+                    avatar: result.data?.avatar || avatar,
+                });
             } else {
-                throw new Error('Update returned false');
+                // Should not happen if validations are correct, but just in case
+                await SessionManager.updateSession({
+                    name: newName || name,
+                    email: newEmail || email,
+                    avatar: avatar || undefined
+                });
             }
 
-        } catch (error) {
+            console.log('handleUpdate: Success');
+
+            const onSuccess = () => {
+                setIsEditing(false);
+                if (newUsername) setUsername(newUsername);
+                if (newName) setName(newName);
+                if (newEmail) setEmail(newEmail);
+                setOldPassword('');
+                setNewPassword('');
+                setNewName('');
+                setNewEmail('');
+                setNewUsername('');
+                setConfirmPassword('');
+            };
+
+            showAlert(t.success, t.dataUpdated, 'success', onSuccess);
+
+        } catch (error: any) {
             console.error('handleUpdate: Error', error);
-            if (Platform.OS === 'web') window.alert(t.saveError + ' ' + (error as any).message);
-            else Alert.alert(t.error, t.saveError);
+
+            // Determine specific error context
+            let errorTitle = isRTL ? 'فشل التحديث' : 'Update Failed';
+            let errorMessage = error.message || t.saveError;
+
+            if (newPassword) {
+                errorTitle = isRTL ? 'فشل تغيير كلمة المرور' : 'Password Change Failed';
+            } else if (avatar && avatar.length > 500) { // Large string implies base64/image
+                errorTitle = isRTL ? 'فشل تحديث الصورة' : 'Photo Update Failed';
+            }
+
+            showAlert(t.error, isRTL ? `${errorTitle}: ${errorMessage}` : `${errorTitle}: ${errorMessage}`, 'error');
         }
     };
 
     const handleLogout = () => {
-        if (Platform.OS === 'web') {
-            const confirm = window.confirm(t.confirmLogout);
-            if (confirm) SessionManager.logout();
-        } else {
-            Alert.alert(t.logout, t.confirmLogout, [
-                { text: t.cancel, style: 'cancel' },
-                { text: t.exit, style: 'destructive', onPress: () => SessionManager.logout() }
-            ]);
-        }
+        showAlert(
+            t.logout,
+            t.confirmLogout,
+            'warning',
+            async () => {
+                try {
+                    await SessionManager.logout();
+                } catch (error: any) {
+                    showAlert(t.error, (isRTL ? 'فشل تسجيل الخروج: ' : 'Logout Failed: ') + (error.message || ''), 'error');
+                }
+            },
+            true,
+            t.exit,
+            t.cancel
+        );
     };
 
     // Toggle Language specifically with logging
@@ -327,6 +446,18 @@ export default function ProfileSettingsScreen() {
 
                 </ScrollView>
             </KeyboardAvoidingView>
+
+            <CustomAlertModal
+                visible={alertConfig.visible}
+                title={alertConfig.title}
+                message={alertConfig.message}
+                type={alertConfig.type}
+                onClose={() => setAlertConfig(prev => ({ ...prev, visible: false }))}
+                onConfirm={alertConfig.onConfirm}
+                showCancel={alertConfig.showCancel}
+                confirmText={alertConfig.confirmText}
+                cancelText={alertConfig.cancelText}
+            />
         </SafeAreaView>
     );
 }

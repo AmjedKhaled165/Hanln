@@ -31,7 +31,33 @@ function RootLayoutNav() {
 
 import { LanguageProvider } from '../utils/i18n';
 
+import { useFonts } from 'expo-font';
+import { Ionicons } from '@expo/vector-icons';
+import { useEffect } from 'react';
+import * as SplashScreen from 'expo-splash-screen';
+
+// Prevent the splash screen from auto-hiding before asset loading is complete.
+SplashScreen.preventAutoHideAsync();
+
 export default function RootLayout() {
+  const [loaded, error] = useFonts({
+    ...Ionicons.font,
+  });
+
+  useEffect(() => {
+    if (error) throw error;
+  }, [error]);
+
+  useEffect(() => {
+    if (loaded) {
+      SplashScreen.hideAsync();
+    }
+  }, [loaded]);
+
+  if (!loaded) {
+    return null;
+  }
+
   return (
     <LanguageProvider>
       <ThemeProvider>

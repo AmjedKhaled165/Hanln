@@ -4,16 +4,26 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
+import * as Linking from 'expo-linking';
 import * as TaskManager from 'expo-task-manager';
 import io from 'socket.io-client';
 import TrackingMap from '../../../components/TrackingMap';
 import { useTheme } from '../../../utils/theme';
 import { useLanguage } from '../../../utils/i18n';
+import { ordersApi } from '../../../utils/api';
+import { SessionManager } from '../../../utils/session';
+
+import { SOCKET_URL } from '../../../utils/config';
 
 // --- Tracking Logic Setup ---
 const LOCATION_TASK_NAME = 'background-location-task';
-const SOCKET_URL = Platform.OS === 'android' ? 'http://10.0.2.2:3000' : 'http://localhost:3000';
-const socket = io(SOCKET_URL);
+const socket = io(SOCKET_URL, {
+    transports: ['websocket', 'polling'],
+    reconnection: true,
+    reconnectionAttempts: Infinity,
+    reconnectionDelay: 1000,
+});
+
 
 // Native Background Task
 if (Platform.OS !== 'web') {
@@ -48,7 +58,54 @@ export default function OrderDetailScreen() {
     const [items, setItems] = useState<OrderItem[]>([{ id: '1', name: '', quantity: '1', price: '' }]);
     const [deliveryFee, setDeliveryFee] = useState('50');
 
-    const customer = { name: "م. أحمد محمد", phone: "01000000000", address: "أول أسيوط الجديدة، الحي الثالث، عمارة 5" };
+    const [order, setOrder] = useState<any>(null);
+    const [customer, setCustomer] = useState({ name: "", phone: "", address: "" });
+    const [driverInfo, setDriverInfo] = useState<any>(null);
+    const [isLoading, setIsLoading] = useState(true);
+
+    useEffect(() => {
+        loadOrderDetails();
+    }, [id]);
+
+    const loadOrderDetails = async () => {
+        try {
+            setIsLoading(true);
+            const [orderRes, session] = await Promise.all([
+                ordersApi.getOrderById(Number(id)),
+                SessionManager.getSession()
+            ]);
+
+            if (orderRes.success) {
+                const o = orderRes.data;
+                setOrder(o);
+                setCustomer({
+                    name: o.customer_name,
+                    phone: o.customer_phone,
+                    address: o.delivery_address
+                });
+                setDeliveryFee(o.delivery_fee.toString());
+
+                if (o.items && o.items.length > 0) {
+                    setItems(o.items.map((i: any) => ({
+                        id: i.id.toString(),
+                        name: i.name_ar,
+                        quantity: i.quantity.toString(),
+                        price: i.unit_price ? i.unit_price.toString() : ''
+                    })));
+                } else {
+                    setItems([]);
+                }
+            }
+            if (session) {
+                setDriverInfo(session);
+            }
+        } catch (error) {
+            console.error('Failed to load details', error);
+            Alert.alert(isRTL ? 'خطأ' : 'Error', isRTL ? 'فشل تحميل بيانات الطلب' : 'Failed to load order');
+        } finally {
+            setIsLoading(false);
+        }
+    };
 
     const dynamicStyles = {
         container: { backgroundColor: colors.background },
@@ -98,16 +155,115 @@ export default function OrderDetailScreen() {
     const subtotal = items.reduce((sum, item) => sum + (parseFloat(item.quantity || '0') * parseFloat(item.price || '0')), 0);
     const total = subtotal + parseFloat(deliveryFee || '0');
 
-    const handleWhatsApp = () => {
-        let message = `*${isRTL ? 'فاتورة طلب رقم' : 'Invoice for Order #'} ${id}*\n\n`;
-        message += `${isRTL ? 'العميل' : 'Customer'}: ${customer.name}\n`;
-        message += `${isRTL ? 'العنوان' : 'Address'}: ${customer.address}\n\n`;
-        message += `*${isRTL ? 'الطلبات' : 'Items'}:*\n`;
-        items.forEach(item => { if (item.name) { const itemTotal = parseFloat(item.quantity) * parseFloat(item.price || '0'); message += `- ${item.name} (${item.quantity} x ${item.price}) = ${itemTotal} ${isRTL ? 'ج.م' : 'EGP'}\n`; } });
-        message += `\n*${isRTL ? 'المجموع' : 'Subtotal'}:* ${subtotal} ${isRTL ? 'ج.م' : 'EGP'}\n`;
-        message += `*${isRTL ? 'التوصيل' : 'Delivery'}:* ${deliveryFee} ${isRTL ? 'ج.م' : 'EGP'}\n`;
-        message += `*${isRTL ? 'الإجمالي' : 'Total'}:* ${total} ${isRTL ? 'ج.م' : 'EGP'}\n`;
-        Alert.alert("WhatsApp Mock", isRTL ? "تم إنشاء الفاتورة!" : "Invoice created!");
+    const handleCompleteDelivery = async () => {
+        Alert.alert(
+            isRTL ? 'تأكيد التسليم' : 'Confirm Delivery',
+            isRTL ? 'هل أنت متأكد من تسليم الطلب وإرسال الفاتورة؟' : 'Are you sure you want to complete this order and send the invoice?',
+            [
+                { text: isRTL ? 'إلغاء' : 'Cancel', style: 'cancel' },
+                {
+                    text: isRTL ? 'تسليم وإرسال' : 'Deliver & Send',
+                    style: 'default',
+                    onPress: async () => {
+                        try {
+                            setIsLoading(true);
+
+                            // 1. Update Order (Save Status AND Items/Prices)
+                            // We use updateOrder instead of updateOrderStatus to ensure entered prices are saved
+                            const updateData = {
+                                status: 'delivered',
+                                items: items.map(item => ({
+                                    ...item,
+                                    // Ensure numeric values for backend
+                                    quantity: parseFloat(item.quantity) || 1,
+                                    price: parseFloat(item.price || '0')
+                                }))
+                            };
+
+                            await ordersApi.updateOrder(Number(id), updateData);
+
+                            // 2. Generate Invoice Text
+                            const now = new Date();
+                            const timeString = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+                            const dateString = now.toLocaleDateString('en-US');
+
+                            let message = `🧾 *${isRTL ? 'فاتورة طلب' : 'Order Invoice'} #${id}*\n`;
+                            message += `📅 ${dateString} - ⏰ ${timeString}\n`;
+                            message += `--------------------------------\n`;
+                            message += `👤 *${isRTL ? 'العميل' : 'Customer'}:* ${customer.name}\n`;
+                            message += `📞 ${customer.phone}\n`;
+                            message += `📍 ${customer.address}\n`;
+                            message += `--------------------------------\n`;
+                            message += `🚲 *${isRTL ? 'المندوب' : 'Driver'}:* ${driverInfo?.name || driverInfo?.username}\n`;
+                            if (driverInfo?.email) message += `📞 ${driverInfo.email}\n`;
+                            message += `--------------------------------\n`;
+                            message += `🛒 *${isRTL ? 'الطلبات' : 'Items'}:*\n`;
+
+                            items.forEach(item => {
+                                if (item.name) {
+                                    const qty = parseFloat(item.quantity) || 1;
+                                    const price = parseFloat(item.price || '0');
+                                    const itemTotal = qty * price;
+                                    message += `▪️ ${item.name}\n   ${qty} x ${price} = ${itemTotal} ${isRTL ? 'ج.م' : 'EGP'}\n`;
+                                }
+                            });
+
+                            message += `--------------------------------\n`;
+                            message += `💰 *${isRTL ? 'الإجمالي الفرعي' : 'Subtotal'}:* ${subtotal} ${isRTL ? 'ج.م' : 'EGP'}\n`;
+                            message += `🚚 *${isRTL ? 'التوصيل' : 'Delivery'}:* ${deliveryFee} ${isRTL ? 'ج.م' : 'EGP'}\n`;
+                            message += `💵 *${isRTL ? 'الإجمالي الكلي' : 'Total'}:* ${total} ${isRTL ? 'ج.م' : 'EGP'}\n`;
+                            message += `--------------------------------\n`;
+                            message += `✅ *${isRTL ? 'تم التسليم' : 'Delivered'}*\n`;
+                            message += `شكراً لاستخدامكم حالا! 🚀`;
+
+                            // 3. Open WhatsApp
+                            let whatsappUrl = `whatsapp://send?text=${encodeURIComponent(message)}`;
+                            if (customer.phone) {
+                                let phone = customer.phone.replace(/\D/g, '');
+                                if (phone.startsWith('0')) phone = '2' + phone;
+                                whatsappUrl += `&phone=${phone}`;
+                            }
+
+                            console.log('Attempting to open WhatsApp:', whatsappUrl);
+
+                            try {
+                                const supported = await Linking.canOpenURL(whatsappUrl);
+                                if (supported || Platform.OS === 'android') { // Android often returns false even if supported
+                                    await Linking.openURL(whatsappUrl);
+                                } else {
+                                    throw new Error('WhatsApp not supported');
+                                }
+                            } catch (linkError) {
+                                console.error('WhatsApp link error:', linkError);
+                                // Fallback: Copy to clipboard
+                                Alert.alert(
+                                    isRTL ? 'فشل فتح واتساب' : 'WhatsApp Error',
+                                    isRTL ? 'لم نتمكن من فتح واتساب تلقائياً. تم نسخ الفاتورة، يمكنك لصقها يدوياً.' : 'Could not open WhatsApp autoamtically. Invoice copied to clipboard.',
+                                    [
+                                        {
+                                            text: isRTL ? 'نسخ الفاتورة' : 'Copy Invoice',
+                                            onPress: () => {
+                                                Clipboard.setString(message);
+                                                Alert.alert(isRTL ? 'تم النسخ' : 'Copied', isRTL ? 'يمكنك الآن لصق الفاتورة في واتساب' : 'Invoice copied. You can paste it in WhatsApp.');
+                                            }
+                                        },
+                                        { text: isRTL ? 'حسناً' : 'OK' }
+                                    ]
+                                );
+                            }
+
+                            router.back();
+
+                        } catch (error: any) {
+                            console.error('Delivery Error:', error);
+                            Alert.alert(isRTL ? 'فشل التسليم' : 'Delivery Failed', error.message || 'Error completing order');
+                        } finally {
+                            setIsLoading(false);
+                        }
+                    }
+                }
+            ]
+        );
     };
 
     return (
@@ -161,9 +317,9 @@ export default function OrderDetailScreen() {
                         </View>
                     </View>
 
-                    <TouchableOpacity style={styles.whatsappButton} onPress={handleWhatsApp}>
-                        <Ionicons name="logo-whatsapp" size={24} color="white" style={{ marginHorizontal: 10 }} />
-                        <Text style={styles.whatsappButtonText}>{isRTL ? 'إرسال الفاتورة عبر واتساب' : 'Send Invoice via WhatsApp'}</Text>
+                    <TouchableOpacity style={styles.whatsappButton} onPress={handleCompleteDelivery}>
+                        <Ionicons name="checkmark-circle" size={24} color="white" style={{ marginHorizontal: 10 }} />
+                        <Text style={styles.whatsappButtonText}>{isRTL ? 'تم التسليم وإرسال الفاتورة' : 'Complete & Send Invoice'}</Text>
                     </TouchableOpacity>
 
                     <View style={{ height: 40 }} />

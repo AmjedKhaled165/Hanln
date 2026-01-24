@@ -1,9 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { API_BASE_URL } from './config';
 
-// ⚠️ CHANGE THIS TO YOUR TUNNEL URL WHEN TESTING ON REAL DEVICE
-// For local development: 'http://localhost:3000/api'
-// For real device: Use Cloudflare URL
-const API_BASE_URL = 'https://impression-toe-translations-organizing.trycloudflare.com/api';
 
 // --- Auth Token Management ---
 let authToken: string | null = null;
@@ -27,9 +24,9 @@ export const getAuthToken = async () => {
 // --- API Helper ---
 const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
     const token = await getAuthToken();
-    
-    console.log(`🌐 API Request: ${API_BASE_URL}${endpoint}`);
-    console.log(`🔑 Token: ${token ? 'Present' : 'Missing'}`);
+
+    console.log(`API Request: ${API_BASE_URL}${endpoint}`);
+    console.log(`Token: ${token ? 'Present' : 'Missing'}`);
 
     const headers: HeadersInit = {
         'Content-Type': 'application/json',
@@ -44,7 +41,7 @@ const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
         });
 
         const data = await response.json();
-        console.log(`📥 API Response [${response.status}]:`, endpoint);
+        console.log(`API Response [${response.status}]:`, endpoint);
 
         if (!response.ok) {
             throw new Error(data.message || 'حدث خطأ في الاتصال');
@@ -52,7 +49,7 @@ const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
 
         return data;
     } catch (error: any) {
-        console.error(`❌ API Error:`, error.message);
+        console.error(`API Error:`, error.message);
         throw error;
     }
 };
@@ -127,8 +124,11 @@ export const usersApi = {
 
     // Update user
     updateUser: (id: number, userData: Partial<{
+        username: string;
         name_ar: string;
         phone: string;
+        email: string; // Added email
+        avatar: string; // Added avatar
         supervisor_id: number;
         is_active: boolean;
         password: string;
@@ -168,7 +168,7 @@ export const ordersApi = {
         return apiRequest(`/orders${query}`);
     },
     getOrderById: (id: number) => apiRequest(`/orders/${id}`),
-    
+
     // Create new order
     createOrder: (orderData: {
         courier_id: number;
@@ -189,7 +189,7 @@ export const ordersApi = {
     }),
 
     // Update order status
-    updateOrderStatus: (id: number, status: string) => 
+    updateOrderStatus: (id: number, status: string) =>
         apiRequest(`/orders/${id}/status`, {
             method: 'PATCH',
             body: JSON.stringify({ status }),

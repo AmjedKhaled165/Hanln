@@ -8,8 +8,8 @@ import { useTheme } from '../../../utils/theme';
 import { useLanguage } from '../../../utils/i18n';
 import { ordersApi } from '../../../utils/api';
 import { SessionManager } from '../../../utils/session';
+import { SOCKET_URL } from '../../../utils/config';
 
-const SOCKET_URL = 'https://impression-toe-translations-organizing.trycloudflare.com';
 
 interface OrderItem {
     id: number;
@@ -45,16 +45,17 @@ export default function CourierOrdersScreen() {
     const [isLoading, setIsLoading] = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [refreshing, setRefreshing] = useState(false);
+    const [validationError, setValidationError] = useState<string | null>(null);
 
     const dynamicStyles = {
         container: { backgroundColor: colors.background },
         text: { color: colors.text },
         subText: { color: colors.subText },
         card: { backgroundColor: colors.card },
-        input: { 
-            backgroundColor: isDark ? '#2C2C2C' : '#f5f5f5', 
-            borderColor: colors.border, 
-            color: colors.text 
+        input: {
+            backgroundColor: isDark ? '#2C2C2C' : '#f5f5f5',
+            borderColor: colors.border,
+            color: colors.text
         },
     };
 
@@ -83,6 +84,8 @@ export default function CourierOrdersScreen() {
             const socket = io(SOCKET_URL, {
                 transports: ['websocket', 'polling'],
                 reconnection: true,
+                reconnectionAttempts: Infinity,
+                reconnectionDelay: 1000,
             });
 
             socketRef.current = socket;
@@ -181,21 +184,14 @@ export default function CourierOrdersScreen() {
             console.log('📦 Pickup result:', result);
 
             if (result.success) {
-                Alert.alert(
-                    isRTL ? 'تم بنجاح' : 'Success',
-                    isRTL ? 'تم استلام الطلب - يمكنك الآن إدخال الأسعار' : 'Order picked up - you can now enter prices',
-                    [{ text: isRTL ? 'حسناً' : 'OK', onPress: () => {
-                        // Update the selected order status locally
-                        setSelectedOrder({ ...selectedOrder, status: 'picked_up' });
-                        fetchOrders();
-                    }}]
-                );
+                // Update the selected order status locally - show invoice immediately
+                setSelectedOrder({ ...selectedOrder, status: 'picked_up' });
+                fetchOrders();
             } else {
-                Alert.alert(isRTL ? 'خطأ' : 'Error', result.message || 'Failed to pickup order');
+                console.error('❌ Pickup failed:', result.message);
             }
         } catch (error: any) {
             console.error('❌ Error picking up order:', error);
-            Alert.alert(isRTL ? 'خطأ' : 'Error', error.message || 'Something went wrong');
         } finally {
             setIsSubmitting(false);
         }
@@ -209,19 +205,18 @@ export default function CourierOrdersScreen() {
         console.log('💰 Item prices:', itemPrices);
 
         // Validate all prices filled
-        const missingPrices = selectedOrder.items.some(item => 
+        const missingPrices = selectedOrder.items.some(item =>
             !itemPrices[item.id] || parseFloat(itemPrices[item.id]) <= 0
         );
 
         if (missingPrices) {
             console.log('❌ Missing prices detected');
-            Alert.alert(
-                isRTL ? 'تنبيه' : 'Alert',
-                isRTL ? 'يرجى إدخال أسعار جميع المنتجات' : 'Please enter prices for all items'
-            );
+            // Show validation error in-app (set a state for this)
+            setValidationError(isRTL ? 'يرجى إدخال أسعار جميع المنتجات' : 'Please enter prices for all items');
             return;
         }
 
+        setValidationError(null);
         setIsSubmitting(true);
         try {
             // Update item prices
@@ -237,27 +232,20 @@ export default function CourierOrdersScreen() {
             // Complete the order
             const total = calculateTotal();
             console.log('💵 Total amount:', total);
-            
+
             const result = await ordersApi.completeOrder(selectedOrder.id, total);
             console.log('✅ Complete order result:', result);
 
             if (result.success) {
                 console.log('🎉 Order completed successfully!');
-                Alert.alert(
-                    isRTL ? 'تم بنجاح' : 'Success',
-                    isRTL ? 'تم تسليم الطلب بنجاح' : 'Order completed successfully',
-                    [{ text: isRTL ? 'حسناً' : 'OK', onPress: () => {
-                        setSelectedOrder(null);
-                        fetchOrders();
-                    }}]
-                );
+                // Go back to order list
+                setSelectedOrder(null);
+                fetchOrders();
             } else {
                 console.log('❌ Order completion failed:', result);
-                Alert.alert(isRTL ? 'خطأ' : 'Error', result.message || 'Failed to complete order');
             }
         } catch (error: any) {
             console.error('❌ Error completing order:', error);
-            Alert.alert(isRTL ? 'خطأ' : 'Error', error.message || 'Something went wrong');
         } finally {
             setIsSubmitting(false);
         }
@@ -283,11 +271,11 @@ export default function CourierOrdersScreen() {
 
     const formatDate = (dateString: string) => {
         const date = new Date(dateString);
-        return date.toLocaleDateString('ar-EG', { 
-            day: 'numeric', 
-            month: 'short', 
-            hour: '2-digit', 
-            minute: '2-digit' 
+        return date.toLocaleDateString('ar-EG', {
+            day: 'numeric',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit'
         });
     };
 
@@ -347,7 +335,7 @@ export default function CourierOrdersScreen() {
                                     {isRTL ? 'بعد الاستلام يمكنك إدخال أسعار المنتجات' : 'After pickup you can enter product prices'}
                                 </Text>
                             </View>
-                            <TouchableOpacity 
+                            <TouchableOpacity
                                 style={[styles.pickupBtn, isSubmitting && styles.btnDisabled]}
                                 onPress={handlePickupOrder}
                                 disabled={isSubmitting}
@@ -368,112 +356,120 @@ export default function CourierOrdersScreen() {
 
                     {/* Order Items - Invoice Style - Show only after pickup */}
                     {selectedOrder.status === 'picked_up' && (
-                    <View style={[styles.card, dynamicStyles.card]}>
-                        <View style={[styles.invoiceHeader, { borderBottomColor: colors.border }]}>
-                            <Text style={[styles.sectionTitle, dynamicStyles.text]}>
-                                {isRTL ? '🧾 فاتورة الطلب' : '🧾 Order Invoice'}
-                            </Text>
-                        </View>
+                        <View style={[styles.card, dynamicStyles.card]}>
+                            <View style={[styles.invoiceHeader, { borderBottomColor: colors.border }]}>
+                                <Text style={[styles.sectionTitle, dynamicStyles.text]}>
+                                    {isRTL ? '🧾 فاتورة الطلب' : '🧾 Order Invoice'}
+                                </Text>
+                            </View>
 
-                        {/* Table Header */}
-                        <View style={[styles.tableHeader, { backgroundColor: isDark ? '#333' : '#f0f0f0' }]}>
-                            <Text style={[styles.tableHeaderText, { flex: 2, textAlign: isRTL ? 'right' : 'left' }]}>
-                                {isRTL ? 'المنتج' : 'Product'}
-                            </Text>
-                            <Text style={[styles.tableHeaderText, { flex: 1, textAlign: 'center' }]}>
-                                {isRTL ? 'الكمية' : 'Qty'}
-                            </Text>
-                            <Text style={[styles.tableHeaderText, { flex: 1, textAlign: 'center' }]}>
-                                {isRTL ? 'سعر الوحدة' : 'Unit Price'}
-                            </Text>
-                            <Text style={[styles.tableHeaderText, { flex: 1, textAlign: isRTL ? 'left' : 'right' }]}>
-                                {isRTL ? 'الإجمالي' : 'Total'}
-                            </Text>
-                        </View>
+                            {/* Table Header */}
+                            <View style={[styles.tableHeader, { backgroundColor: isDark ? '#333' : '#f0f0f0' }]}>
+                                <Text style={[styles.tableHeaderText, { flex: 2, textAlign: isRTL ? 'right' : 'left' }]}>
+                                    {isRTL ? 'المنتج' : 'Product'}
+                                </Text>
+                                <Text style={[styles.tableHeaderText, { flex: 1, textAlign: 'center' }]}>
+                                    {isRTL ? 'الكمية' : 'Qty'}
+                                </Text>
+                                <Text style={[styles.tableHeaderText, { flex: 1, textAlign: 'center' }]}>
+                                    {isRTL ? 'سعر الوحدة' : 'Unit Price'}
+                                </Text>
+                                <Text style={[styles.tableHeaderText, { flex: 1, textAlign: isRTL ? 'left' : 'right' }]}>
+                                    {isRTL ? 'الإجمالي' : 'Total'}
+                                </Text>
+                            </View>
 
-                        {/* Table Rows */}
-                        {selectedOrder.items.map((item, index) => (
-                            <View key={item.id} style={[styles.tableRow, { borderBottomColor: colors.border }]}>
-                                {/* Product Name */}
-                                <View style={{ flex: 2 }}>
-                                    <Text style={[styles.productName, dynamicStyles.text, { textAlign: isRTL ? 'right' : 'left' }]}>
-                                        {index + 1}. {item.name_ar || item.name}
-                                    </Text>
-                                    {(item.notes || item.note) && (
-                                        <Text style={[styles.itemNote, dynamicStyles.subText, { textAlign: isRTL ? 'right' : 'left' }]}>
-                                            ({item.notes || item.note})
+                            {/* Table Rows */}
+                            {selectedOrder.items.map((item, index) => (
+                                <View key={item.id} style={[styles.tableRow, { borderBottomColor: colors.border }]}>
+                                    {/* Product Name */}
+                                    <View style={{ flex: 2 }}>
+                                        <Text style={[styles.productName, dynamicStyles.text, { textAlign: isRTL ? 'right' : 'left' }]}>
+                                            {index + 1}. {item.name_ar || item.name}
                                         </Text>
-                                    )}
-                                </View>
-                                
-                                {/* Quantity */}
-                                <View style={[styles.qtyBadge, { backgroundColor: isDark ? '#1E3A5F' : '#E3F2FD' }]}>
-                                    <Text style={[styles.qtyText, { color: isDark ? '#90CAF9' : '#1565C0' }]}>
-                                        {item.quantity}
+                                        {(item.notes || item.note) && (
+                                            <Text style={[styles.itemNote, dynamicStyles.subText, { textAlign: isRTL ? 'right' : 'left' }]}>
+                                                ({item.notes || item.note})
+                                            </Text>
+                                        )}
+                                    </View>
+
+                                    {/* Quantity */}
+                                    <View style={[styles.qtyBadge, { backgroundColor: isDark ? '#1E3A5F' : '#E3F2FD' }]}>
+                                        <Text style={[styles.qtyText, { color: isDark ? '#90CAF9' : '#1565C0' }]}>
+                                            {item.quantity}
+                                        </Text>
+                                    </View>
+
+                                    {/* Unit Price Input */}
+                                    <View style={{ flex: 1, alignItems: 'center' }}>
+                                        <TextInput
+                                            style={[styles.unitPriceInput, dynamicStyles.input]}
+                                            placeholder="0"
+                                            placeholderTextColor={colors.subText}
+                                            value={itemPrices[item.id] || ''}
+                                            onChangeText={(val) => updateItemPrice(item.id, val)}
+                                            keyboardType="numeric"
+                                            editable={['pending', 'assigned', 'picked_up'].includes(selectedOrder.status)}
+                                        />
+                                    </View>
+
+                                    {/* Item Total (auto calculated) */}
+                                    <Text style={[styles.itemTotalText, { flex: 1, textAlign: isRTL ? 'left' : 'right', color: '#504DFF', fontWeight: 'bold' }]}>
+                                        {calculateItemTotal(item.id, item.quantity)} {isRTL ? 'ج' : ''}
                                     </Text>
                                 </View>
-                                
-                                {/* Unit Price Input */}
-                                <View style={{ flex: 1, alignItems: 'center' }}>
-                                    <TextInput
-                                        style={[styles.unitPriceInput, dynamicStyles.input]}
-                                        placeholder="0"
-                                        placeholderTextColor={colors.subText}
-                                        value={itemPrices[item.id] || ''}
-                                        onChangeText={(val) => updateItemPrice(item.id, val)}
-                                        keyboardType="numeric"
-                                        editable={['pending', 'assigned', 'picked_up'].includes(selectedOrder.status)}
-                                    />
-                                </View>
-                                
-                                {/* Item Total (auto calculated) */}
-                                <Text style={[styles.itemTotalText, { flex: 1, textAlign: isRTL ? 'left' : 'right', color: '#504DFF', fontWeight: 'bold' }]}>
-                                    {calculateItemTotal(item.id, item.quantity)} {isRTL ? 'ج' : ''}
-                                </Text>
-                            </View>
-                        ))}
+                            ))}
 
-                        {/* Invoice Footer */}
-                        <View style={[styles.invoiceFooter, { borderTopColor: colors.border }]}>
-                            {/* Subtotal */}
-                            <View style={[styles.invoiceLine, { flexDirection: isRTL ? 'row' : 'row-reverse' }]}>
-                                <Text style={[styles.invoiceLineLabel, dynamicStyles.subText]}>
-                                    {isRTL ? 'مجموع المنتجات:' : 'Subtotal:'}
-                                </Text>
-                                <Text style={[styles.invoiceLineValue, dynamicStyles.text]}>
-                                    {calculateSubtotal()} {isRTL ? 'جنيه' : 'EGP'}
-                                </Text>
-                            </View>
-                            
-                            {/* Delivery Fee */}
-                            <View style={[styles.invoiceLine, { flexDirection: isRTL ? 'row' : 'row-reverse' }]}>
-                                <Text style={[styles.invoiceLineLabel, dynamicStyles.subText]}>
-                                    {isRTL ? 'رسوم التوصيل:' : 'Delivery Fee:'}
-                                </Text>
-                                <Text style={[styles.invoiceLineValue, dynamicStyles.text]}>
-                                    {selectedOrder.delivery_fee} {isRTL ? 'جنيه' : 'EGP'}
-                                </Text>
-                            </View>
-                            
-                            {/* Divider */}
-                            <View style={[styles.invoiceDivider, { backgroundColor: colors.border }]} />
-                            
-                            {/* Grand Total */}
-                            <View style={[styles.invoiceLine, { flexDirection: isRTL ? 'row' : 'row-reverse' }]}>
-                                <Text style={[styles.grandTotalLabel, dynamicStyles.text]}>
-                                    {isRTL ? '💰 الإجمالي الكلي:' : '💰 Grand Total:'}
-                                </Text>
-                                <Text style={styles.grandTotalValue}>
-                                    {calculateTotal()} {isRTL ? 'جنيه' : 'EGP'}
-                                </Text>
+                            {/* Invoice Footer */}
+                            <View style={[styles.invoiceFooter, { borderTopColor: colors.border }]}>
+                                {/* Subtotal */}
+                                <View style={[styles.invoiceLine, { flexDirection: isRTL ? 'row' : 'row-reverse' }]}>
+                                    <Text style={[styles.invoiceLineLabel, dynamicStyles.subText]}>
+                                        {isRTL ? 'مجموع المنتجات:' : 'Subtotal:'}
+                                    </Text>
+                                    <Text style={[styles.invoiceLineValue, dynamicStyles.text]}>
+                                        {calculateSubtotal()} {isRTL ? 'جنيه' : 'EGP'}
+                                    </Text>
+                                </View>
+
+                                {/* Delivery Fee */}
+                                <View style={[styles.invoiceLine, { flexDirection: isRTL ? 'row' : 'row-reverse' }]}>
+                                    <Text style={[styles.invoiceLineLabel, dynamicStyles.subText]}>
+                                        {isRTL ? 'رسوم التوصيل:' : 'Delivery Fee:'}
+                                    </Text>
+                                    <Text style={[styles.invoiceLineValue, dynamicStyles.text]}>
+                                        {selectedOrder.delivery_fee} {isRTL ? 'جنيه' : 'EGP'}
+                                    </Text>
+                                </View>
+
+                                {/* Divider */}
+                                <View style={[styles.invoiceDivider, { backgroundColor: colors.border }]} />
+
+                                {/* Grand Total */}
+                                <View style={[styles.invoiceLine, { flexDirection: isRTL ? 'row' : 'row-reverse' }]}>
+                                    <Text style={[styles.grandTotalLabel, dynamicStyles.text]}>
+                                        {isRTL ? '💰 الإجمالي الكلي:' : '💰 Grand Total:'}
+                                    </Text>
+                                    <Text style={styles.grandTotalValue}>
+                                        {calculateTotal()} {isRTL ? 'جنيه' : 'EGP'}
+                                    </Text>
+                                </View>
                             </View>
                         </View>
-                    </View>
+                    )}
+
+                    {/* Validation Error Message */}
+                    {validationError && (
+                        <View style={styles.errorBanner}>
+                            <Ionicons name="warning" size={20} color="#FF4444" />
+                            <Text style={styles.errorText}>{validationError}</Text>
+                        </View>
                     )}
 
                     {/* Complete Button - Only show after pickup */}
                     {selectedOrder.status === 'picked_up' && (
-                        <TouchableOpacity 
+                        <TouchableOpacity
                             style={[styles.completeBtn, isSubmitting && styles.btnDisabled]}
                             onPress={handleCompleteOrder}
                             disabled={isSubmitting}
@@ -535,7 +531,7 @@ export default function CourierOrdersScreen() {
                     </Text>
                 </View>
             ) : (
-                <ScrollView 
+                <ScrollView
                     style={styles.content}
                     refreshControl={
                         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
@@ -544,8 +540,8 @@ export default function CourierOrdersScreen() {
                     {orders.map(order => {
                         const status = getStatusBadge(order.status);
                         return (
-                            <TouchableOpacity 
-                                key={order.id} 
+                            <TouchableOpacity
+                                key={order.id}
                                 style={[styles.orderCard, dynamicStyles.card]}
                                 onPress={() => openOrderDetails(order)}
                             >
@@ -592,9 +588,9 @@ export default function CourierOrdersScreen() {
 
 const styles = StyleSheet.create({
     container: { flex: 1 },
-    header: { 
-        flexDirection: 'row', 
-        alignItems: 'center', 
+    header: {
+        flexDirection: 'row',
+        alignItems: 'center',
         justifyContent: 'space-between',
         paddingHorizontal: 15,
         paddingVertical: 15,
@@ -606,9 +602,9 @@ const styles = StyleSheet.create({
     loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
     emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
     emptyText: { fontSize: 18, marginTop: 20 },
-    orderCard: { 
-        borderRadius: 16, 
-        padding: 18, 
+    orderCard: {
+        borderRadius: 16,
+        padding: 18,
         marginBottom: 15,
         shadowColor: '#000',
         shadowOpacity: 0.05,
@@ -623,9 +619,9 @@ const styles = StyleSheet.create({
     orderFooter: { borderTopWidth: 1, marginTop: 12, paddingTop: 12, justifyContent: 'space-between', alignItems: 'center' },
     orderDate: { fontSize: 12 },
     itemCount: { fontWeight: '600' },
-    card: { 
-        borderRadius: 16, 
-        padding: 20, 
+    card: {
+        borderRadius: 16,
+        padding: 20,
         marginBottom: 15,
         shadowColor: '#000',
         shadowOpacity: 0.05,
@@ -642,13 +638,13 @@ const styles = StyleSheet.create({
     itemNote: { fontSize: 13, fontStyle: 'italic', marginTop: 5 },
     priceRow: { alignItems: 'center', marginTop: 12 },
     priceLabel: { fontSize: 14 },
-    priceInput: { 
-        borderWidth: 1, 
-        borderRadius: 8, 
-        paddingHorizontal: 15, 
-        paddingVertical: 8, 
-        fontSize: 16, 
-        width: 100, 
+    priceInput: {
+        borderWidth: 1,
+        borderRadius: 8,
+        paddingHorizontal: 15,
+        paddingVertical: 8,
+        fontSize: 16,
+        width: 100,
         textAlign: 'center',
         marginHorizontal: 10,
     },
@@ -680,86 +676,101 @@ const styles = StyleSheet.create({
     pickupBtnText: { color: 'white', fontSize: 18, fontWeight: 'bold' },
     btnDisabled: { opacity: 0.7 },
     completeBtnText: { color: 'white', fontSize: 18, fontWeight: 'bold' },
-    completedBanner: { 
-        alignItems: 'center', 
-        padding: 30, 
+    completedBanner: {
+        alignItems: 'center',
+        padding: 30,
         borderRadius: 16,
         borderWidth: 2,
         borderColor: '#4CAF50',
     },
     // Invoice Styles
-    invoiceHeader: { 
-        borderBottomWidth: 2, 
-        paddingBottom: 10, 
-        marginBottom: 15 
+    invoiceHeader: {
+        borderBottomWidth: 2,
+        paddingBottom: 10,
+        marginBottom: 15
     },
-    tableHeader: { 
-        flexDirection: 'row', 
-        paddingVertical: 10, 
-        paddingHorizontal: 8, 
+    tableHeader: {
+        flexDirection: 'row',
+        paddingVertical: 10,
+        paddingHorizontal: 8,
         borderRadius: 8,
         marginBottom: 5,
     },
-    tableHeaderText: { 
-        fontSize: 12, 
-        fontWeight: 'bold', 
-        color: '#666' 
+    tableHeaderText: {
+        fontSize: 12,
+        fontWeight: 'bold',
+        color: '#666'
     },
-    tableRow: { 
-        flexDirection: 'row', 
-        alignItems: 'center', 
-        paddingVertical: 12, 
+    tableRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 12,
         borderBottomWidth: 1,
         borderStyle: 'dashed',
     },
-    productName: { 
-        fontSize: 14, 
-        fontWeight: '600' 
+    productName: {
+        fontSize: 14,
+        fontWeight: '600'
     },
     qtyBadge: {
         flex: 1,
         alignItems: 'center',
         justifyContent: 'center',
     },
-    qtyText: { 
-        fontSize: 16, 
+    qtyText: {
+        fontSize: 16,
         fontWeight: 'bold',
         paddingHorizontal: 12,
         paddingVertical: 6,
         borderRadius: 8,
         overflow: 'hidden',
     },
-    unitPriceInput: { 
-        borderWidth: 1, 
-        borderRadius: 8, 
-        paddingHorizontal: 8, 
-        paddingVertical: 6, 
-        fontSize: 14, 
-        width: 60, 
+    unitPriceInput: {
+        borderWidth: 1,
+        borderRadius: 8,
+        paddingHorizontal: 8,
+        paddingVertical: 6,
+        fontSize: 14,
+        width: 60,
         textAlign: 'center',
     },
-    itemTotalText: { 
-        fontSize: 14 
+    itemTotalText: {
+        fontSize: 14
     },
-    invoiceFooter: { 
-        borderTopWidth: 2, 
-        marginTop: 15, 
-        paddingTop: 15 
+    invoiceFooter: {
+        borderTopWidth: 2,
+        marginTop: 15,
+        paddingTop: 15
     },
-    invoiceLine: { 
-        justifyContent: 'space-between', 
+    invoiceLine: {
+        justifyContent: 'space-between',
         alignItems: 'center',
         marginBottom: 8,
     },
-    invoiceLineLabel: { 
-        fontSize: 14 
+    invoiceLineLabel: {
+        fontSize: 14
     },
-    invoiceLineValue: { 
-        fontSize: 14, 
-        fontWeight: '600' 
+    invoiceLineValue: {
+        fontSize: 14,
+        fontWeight: '600'
     },
-    invoiceDivider: { 
-        height: 2, 
-        marginVertical: 10 
+    invoiceDivider: {
+        height: 2,
+        marginVertical: 10
+    },
+    errorBanner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#FFEBEE',
+        padding: 12,
+        borderRadius: 8,
+        marginHorizontal: 15,
+        marginBottom: 10,
+    },
+    errorText: {
+        color: '#FF4444',
+        marginLeft: 10,
+        fontSize: 14,
+        fontWeight: '500',
     },
 });

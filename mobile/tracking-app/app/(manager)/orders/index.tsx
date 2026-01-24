@@ -7,8 +7,9 @@ import io, { Socket } from 'socket.io-client';
 import { useTheme } from '../../../utils/theme';
 import { useLanguage } from '../../../utils/i18n';
 import { ordersApi, usersApi } from '../../../utils/api';
+import { SOCKET_URL } from '../../../utils/config';
+import ConfirmModal from '../../../components/ConfirmModal';
 
-const SOCKET_URL = 'https://impression-toe-translations-organizing.trycloudflare.com';
 
 interface Order {
     id: number;
@@ -35,6 +36,8 @@ export default function ManagerOrdersScreen() {
     const [isLoading, setIsLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [filter, setFilter] = useState<string>('all');
+    const [cancelModalVisible, setCancelModalVisible] = useState(false);
+    const [orderToCancel, setOrderToCancel] = useState<number | null>(null);
 
     const dynamicStyles = {
         container: { backgroundColor: colors.background },
@@ -68,6 +71,8 @@ export default function ManagerOrdersScreen() {
         const socket = io(SOCKET_URL, {
             transports: ['websocket', 'polling'],
             reconnection: true,
+            reconnectionAttempts: Infinity,
+            reconnectionDelay: 1000,
         });
 
         socketRef.current = socket;
@@ -79,8 +84,8 @@ export default function ManagerOrdersScreen() {
         // Listen for order price updates
         socket.on('order-prices-updated', (data: any) => {
             console.log('💰 Order prices updated:', data);
-            setOrders(prev => prev.map(order => 
-                order.id === data.orderId 
+            setOrders(prev => prev.map(order =>
+                order.id === data.orderId
                     ? { ...order, subtotal: data.subtotal, total: data.total }
                     : order
             ));
@@ -89,8 +94,8 @@ export default function ManagerOrdersScreen() {
         // Listen for order completion
         socket.on('order-completed', (data: any) => {
             console.log('✅ Order completed event received:', data);
-            setOrders(prev => prev.map(order => 
-                order.id === data.orderId 
+            setOrders(prev => prev.map(order =>
+                order.id === data.orderId
                     ? { ...order, status: 'delivered', total: data.total }
                     : order
             ));
@@ -98,8 +103,8 @@ export default function ManagerOrdersScreen() {
             setTimeout(() => {
                 Alert.alert(
                     isRTL ? '🎉 تم التسليم' : '🎉 Delivered',
-                    isRTL ? `تم تسليم الطلب #${data.orderId} بواسطة المندوب بنجاح!\n💰 الإجمالي: ${data.total} جنيه` 
-                          : `Order #${data.orderId} delivered by courier!\n💰 Total: ${data.total}`,
+                    isRTL ? `تم تسليم الطلب #${data.orderId} بواسطة المندوب بنجاح!\n💰 الإجمالي: ${data.total} جنيه`
+                        : `Order #${data.orderId} delivered by courier!\n💰 Total: ${data.total}`,
                     [{ text: isRTL ? 'حسناً' : 'OK' }]
                 );
             }, 100);
@@ -108,8 +113,8 @@ export default function ManagerOrdersScreen() {
         // Listen for order pickup (courier started delivery)
         socket.on('order-picked-up', (data: any) => {
             console.log('📦 Order picked up:', data);
-            setOrders(prev => prev.map(order => 
-                order.id === data.orderId 
+            setOrders(prev => prev.map(order =>
+                order.id === data.orderId
                     ? { ...order, status: 'picked_up' }
                     : order
             ));
@@ -117,8 +122,8 @@ export default function ManagerOrdersScreen() {
             setTimeout(() => {
                 Alert.alert(
                     isRTL ? '🚚 جاري التوصيل' : '🚚 In Delivery',
-                    isRTL ? `المندوب استلم الطلب #${data.orderId} وفي الطريق للتوصيل` 
-                          : `Courier picked up order #${data.orderId} and is on the way`,
+                    isRTL ? `المندوب استلم الطلب #${data.orderId} وفي الطريق للتوصيل`
+                        : `Courier picked up order #${data.orderId} and is on the way`,
                     [{ text: isRTL ? 'حسناً' : 'OK' }]
                 );
             }, 100);
@@ -152,34 +157,27 @@ export default function ManagerOrdersScreen() {
         fetchOrders();
     };
 
-    const handleCancelOrder = async (orderId: number) => {
-        Alert.alert(
-            isRTL ? 'إلغاء الطلب' : 'Cancel Order',
-            isRTL ? 'هل أنت متأكد من إلغاء هذا الطلب؟' : 'Are you sure you want to cancel this order?',
-            [
-                { text: isRTL ? 'لا' : 'No', style: 'cancel' },
-                {
-                    text: isRTL ? 'نعم، إلغاء' : 'Yes, Cancel',
-                    style: 'destructive',
-                    onPress: async () => {
-                        try {
-                            console.log('🚫 Cancelling order:', orderId);
-                            const result = await ordersApi.updateOrderStatus(orderId, 'cancelled');
-                            console.log('🚫 Cancel result:', result);
-                            if (result.success) {
-                                Alert.alert(isRTL ? 'تم' : 'Done', isRTL ? 'تم إلغاء الطلب بنجاح' : 'Order cancelled successfully');
-                                fetchOrders();
-                            } else {
-                                Alert.alert(isRTL ? 'خطأ' : 'Error', result.message || (isRTL ? 'فشل إلغاء الطلب' : 'Failed to cancel order'));
-                            }
-                        } catch (error: any) {
-                            console.error('🚫 Cancel error:', error);
-                            Alert.alert(isRTL ? 'خطأ' : 'Error', error.message || (isRTL ? 'فشل إلغاء الطلب' : 'Failed to cancel order'));
-                        }
-                    }
-                }
-            ]
-        );
+    const handleCancelOrder = (orderId: number) => {
+        setOrderToCancel(orderId);
+        setCancelModalVisible(true);
+    };
+
+    const confirmCancelOrder = async () => {
+        if (!orderToCancel) return;
+
+        try {
+            console.log('🚫 Cancelling order:', orderToCancel);
+            const result = await ordersApi.deleteOrder(orderToCancel);
+            console.log('🚫 Cancel result:', result);
+            if (result.success) {
+                fetchOrders();
+            }
+        } catch (error: any) {
+            console.error('🚫 Cancel error:', error);
+        } finally {
+            setCancelModalVisible(false);
+            setOrderToCancel(null);
+        }
     };
 
     const getStatusBadge = (status: string) => {
@@ -241,9 +239,9 @@ export default function ManagerOrdersScreen() {
             </View>
 
             {/* Filters */}
-            <ScrollView 
-                horizontal 
-                showsHorizontalScrollIndicator={false} 
+            <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
                 style={styles.filtersContainer}
                 contentContainerStyle={styles.filtersContent}
             >
@@ -361,6 +359,18 @@ export default function ManagerOrdersScreen() {
                     <View style={{ height: 20 }} />
                 </ScrollView>
             )}
+
+            {/* Cancel Confirmation Modal */}
+            <ConfirmModal
+                visible={cancelModalVisible}
+                title={isRTL ? 'إلغاء الطلب' : 'Cancel Order'}
+                message={isRTL ? 'هل أنت متأكد من إلغاء هذا الطلب؟' : 'Are you sure you want to cancel this order?'}
+                confirmText={isRTL ? 'نعم، إلغاء' : 'Yes, Cancel'}
+                cancelText={isRTL ? 'لا' : 'No'}
+                onConfirm={confirmCancelOrder}
+                onCancel={() => { setCancelModalVisible(false); setOrderToCancel(null); }}
+                isDestructive
+            />
         </SafeAreaView>
     );
 }

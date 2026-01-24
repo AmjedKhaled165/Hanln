@@ -8,13 +8,13 @@ import TrackingMap from '@/components/TrackingMap';
 import { useTheme } from '@/utils/theme';
 import { useLanguage } from '@/utils/i18n';
 import { usersApi } from '@/utils/api';
+import { SOCKET_URL } from '@/utils/config';
 
 // Enable LayoutAnimation on Android
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
     UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
-const SOCKET_URL = 'https://impression-toe-translations-organizing.trycloudflare.com';
 
 export default function DriverMonitorScreen() {
     const { id, driverName, driverUsername } = useLocalSearchParams();
@@ -79,6 +79,14 @@ export default function DriverMonitorScreen() {
     };
 
     useEffect(() => {
+        // We need a username to track. If passed in params, good. If not, wait for driverInfo.
+        const targetUsername = driverUsername || driverInfo?.username;
+
+        if (!targetUsername) {
+            console.log('⏳ Waiting for driver username to start tracking...');
+            return;
+        }
+
         const socket = io(SOCKET_URL, {
             transports: ['websocket', 'polling'],
             reconnection: true,
@@ -90,9 +98,8 @@ export default function DriverMonitorScreen() {
             console.log('🔌 Connected to tracking server');
             setIsConnected(true);
             // Join the room to receive updates for this specific driver (use username, not id)
-            const trackingId = driverUsername || id;
-            console.log('👀 Joining driver tracking room:', trackingId);
-            socket.emit('join-driver-tracking', trackingId);
+            console.log('👀 Joining driver tracking room:', targetUsername);
+            socket.emit('join-driver-tracking', targetUsername);
         });
 
         socket.on('updateLocation', (data) => {
@@ -108,7 +115,7 @@ export default function DriverMonitorScreen() {
         });
 
         socket.on('driver-status-changed', (data) => {
-            if (data.driverId === id) {
+            if (data.driverId === id || data.driverId === Number(id) || data.driverId === targetUsername) {
                 setIsDriverOnline(data.status === 'online');
                 if (data.status === 'offline') {
                     console.log('📍 Driver went offline');
@@ -124,7 +131,8 @@ export default function DriverMonitorScreen() {
         return () => {
             socket.disconnect();
         };
-    }, [id]);
+    }, [id, driverUsername, driverInfo]);
+
 
     const toggleMapSize = () => {
         LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);

@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../utils/theme';
 import { useLanguage } from '../../utils/i18n';
 import AddUserModal from '../../components/AddUserModal';
+import EditUserModal from '../../components/EditUserModal';
 import { usersApi } from '../../utils/api';
 
 export default function OwnerDriversScreen() {
@@ -17,6 +18,7 @@ export default function OwnerDriversScreen() {
     const [managers, setManagers] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isAddModalVisible, setAddModalVisible] = useState(false);
+    const [editingUser, setEditingUser] = useState<any>(null);
 
     const fetchData = useCallback(async () => {
         try {
@@ -27,7 +29,7 @@ export default function OwnerDriversScreen() {
             console.log('Drivers result:', driversResult);
             const managersResult = await usersApi.getManagers();
             console.log('Managers result:', managersResult);
-            
+
             if (driversResult.success) {
                 setDrivers(driversResult.data || []);
             }
@@ -48,7 +50,7 @@ export default function OwnerDriversScreen() {
     const handleToggleAvailability = async (driverId: number, currentStatus: boolean) => {
         try {
             await usersApi.toggleAvailability(driverId, !currentStatus);
-            setDrivers(prev => prev.map(d => 
+            setDrivers(prev => prev.map(d =>
                 d.id === driverId ? { ...d, is_available: !currentStatus } : d
             ));
         } catch (error) {
@@ -100,6 +102,9 @@ export default function OwnerDriversScreen() {
                     trackColor={{ false: '#767577', true: '#81b0ff' }}
                     thumbColor={item.is_available ? '#4CAF50' : '#f4f3f4'}
                 />
+                <TouchableOpacity onPress={() => setEditingUser(item)} style={{ marginHorizontal: 10 }}>
+                    <Ionicons name="create-outline" size={22} color="#504DFF" />
+                </TouchableOpacity>
                 <Ionicons name="stats-chart" size={20} color={colors.subText} style={{ marginHorizontal: 10 }} />
             </View>
         </TouchableOpacity>
@@ -163,6 +168,13 @@ export default function OwnerDriversScreen() {
                 onClose={() => setAddModalVisible(false)}
                 onUserAdded={fetchData}
                 role="driver"
+            />
+
+            <EditUserModal
+                visible={!!editingUser}
+                user={editingUser}
+                onClose={() => setEditingUser(null)}
+                onSave={fetchData}
             />
         </SafeAreaView>
     );
