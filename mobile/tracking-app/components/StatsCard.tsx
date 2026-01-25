@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, ViewStyle } from 'react-native';
+import { View, Text, StyleSheet, ViewStyle, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../utils/theme';
 
@@ -11,9 +11,10 @@ interface StatsCardProps {
     subtitle?: string;
     trend?: 'up' | 'down' | 'neutral';
     style?: ViewStyle;
+    customIcon?: any; // For custom image icons
 }
 
-export default function StatsCard({ title, value, icon, color, subtitle, trend, style }: StatsCardProps) {
+export default function StatsCard({ title, value, icon, color, subtitle, trend, style, customIcon }: StatsCardProps) {
     const { colors, isDark } = useTheme();
 
     const cardColor = color || colors.tint;
@@ -22,7 +23,11 @@ export default function StatsCard({ title, value, icon, color, subtitle, trend, 
         <View style={[styles.card, { backgroundColor: colors.card }, style]}>
             <View style={styles.header}>
                 <View style={[styles.iconContainer, { backgroundColor: cardColor + '20' }]}>
-                    <Ionicons name={icon as any} size={24} color={cardColor} />
+                    {customIcon ? (
+                        <Image source={customIcon} style={styles.customIconImage} />
+                    ) : (
+                        <Ionicons name={icon as any} size={24} color={cardColor} />
+                    )}
                 </View>
                 {trend && (
                     <View style={[styles.trendContainer, { backgroundColor: trend === 'up' ? '#E8F5E9' : trend === 'down' ? '#FFEBEE' : '#F5F5F5' }]}>
@@ -89,5 +94,10 @@ const styles = StyleSheet.create({
         fontSize: 12,
         marginTop: 4,
         opacity: 0.7,
+    },
+    customIconImage: {
+        width: 32,
+        height: 32,
+        resizeMode: 'contain',
     },
 });

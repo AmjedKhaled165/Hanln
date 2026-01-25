@@ -48,6 +48,13 @@ export default function OwnerDashboard() {
     useEffect(() => {
         setIsLoading(true);
         fetchStats();
+
+        // Auto-refresh every 10 seconds
+        const intervalId = setInterval(() => {
+            fetchStats();
+        }, 10000);
+
+        return () => clearInterval(intervalId);
     }, [period]);
 
     const onRefresh = () => {

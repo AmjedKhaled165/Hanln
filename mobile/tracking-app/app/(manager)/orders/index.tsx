@@ -301,18 +301,22 @@ export default function ManagerOrdersScreen() {
                                 {/* Customer Info */}
                                 <View style={[styles.infoSection, { borderColor: colors.border }]}>
                                     <View style={[styles.infoRow, { flexDirection: isRTL ? 'row' : 'row-reverse' }]}>
-                                        <Ionicons name="person-outline" size={16} color={colors.subText} />
+                                        <Ionicons name="person" size={20} color="#504DFF" />
                                         <Text style={[styles.infoText, dynamicStyles.text]}>{order.customer_name}</Text>
                                     </View>
                                     <View style={[styles.infoRow, { flexDirection: isRTL ? 'row' : 'row-reverse' }]}>
-                                        <Ionicons name="location-outline" size={16} color={colors.subText} />
-                                        <Text style={[styles.infoText, dynamicStyles.subText]} numberOfLines={1}>
+                                        <Ionicons name="call" size={20} color="#504DFF" />
+                                        <Text style={[styles.infoText, dynamicStyles.text]}>{order.customer_phone}</Text>
+                                    </View>
+                                    <View style={[styles.infoRow, { flexDirection: isRTL ? 'row' : 'row-reverse' }]}>
+                                        <Ionicons name="location" size={20} color="#504DFF" />
+                                        <Text style={[styles.infoText, dynamicStyles.subText]} numberOfLines={2}>
                                             {order.delivery_address}
                                         </Text>
                                     </View>
                                     <View style={[styles.infoRow, { flexDirection: isRTL ? 'row' : 'row-reverse' }]}>
-                                        <Ionicons name="bicycle-outline" size={16} color="#504DFF" />
-                                        <Text style={[styles.infoText, { color: '#504DFF', fontWeight: '600' }]}>
+                                        <Ionicons name="bicycle" size={20} color="#FF9800" />
+                                        <Text style={[styles.infoText, { color: '#FF9800', fontWeight: '600' }]}>
                                             {order.courier_name || (isRTL ? 'غير محدد' : 'Not assigned')}
                                         </Text>
                                     </View>
@@ -412,9 +416,9 @@ const styles = StyleSheet.create({
     orderNumber: { fontSize: 16, fontWeight: 'bold' },
     orderDate: { fontSize: 12, marginTop: 2 },
     statusBadge: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12 },
-    infoSection: { borderTopWidth: 1, borderBottomWidth: 1, paddingVertical: 12, marginBottom: 12 },
-    infoRow: { alignItems: 'center', marginBottom: 6 },
-    infoText: { fontSize: 14, marginHorizontal: 8, flex: 1 },
+    infoSection: { borderTopWidth: 1, borderBottomWidth: 1, paddingVertical: 12, marginBottom: 12, gap: 8 },
+    infoRow: { alignItems: 'center', marginBottom: 2 },
+    infoText: { fontSize: 15, marginHorizontal: 12, flex: 1 },
     summaryRow: { justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
     totalText: { fontSize: 18, fontWeight: 'bold' },
     actionsRow: { justifyContent: 'flex-start', gap: 8 },

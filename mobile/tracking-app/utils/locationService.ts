@@ -4,7 +4,7 @@ import io, { Socket } from 'socket.io-client';
 import { SessionManager } from './session';
 import { AppState, Platform } from 'react-native';
 
-const SOCKET_URL = 'https://though-characteristic-sound-remember.trycloudflare.com';
+const SOCKET_URL = 'https://amended-random-placement-pushing.trycloudflare.com';
 
 // Location data interface
 interface LocationData {

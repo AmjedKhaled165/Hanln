@@ -38,6 +38,11 @@ const config = {
   // URLs
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:8081',
   trackingBaseUrl: process.env.TRACKING_BASE_URL || 'http://localhost:3000/track',
+
+  // EvolutionAPI (WhatsApp)
+  evolutionApiUrl: process.env.EVOLUTION_API_URL || 'http://4.251.193.65:8081',
+  evolutionApiToken: process.env.EVOLUTION_API_TOKEN,
+  evolutionInstanceName: process.env.EVOLUTION_INSTANCE_NAME || 'whatsappbot',
 };
 
 module.exports = config;

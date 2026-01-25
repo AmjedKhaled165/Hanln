@@ -289,11 +289,31 @@ const deleteUser = async (req, res, next) => {
             });
         }
 
-        await query('UPDATE users SET is_active = false WHERE id = $1', [id]);
+        // Hard Delete with Cleanup
+        // 1. Update order history (changed_by -> NULL)
+        await query('UPDATE order_history SET changed_by = NULL WHERE changed_by = $1', [id]);
+
+        // 2. Update orders (courier_id -> NULL, supervisor_id -> NULL)
+        await query('UPDATE orders SET courier_id = NULL WHERE courier_id = $1', [id]);
+        await query('UPDATE orders SET supervisor_id = NULL WHERE supervisor_id = $1', [id]);
+
+        // 3. Update users (supervisor_id -> NULL)
+        await query('UPDATE users SET supervisor_id = NULL WHERE supervisor_id = $1', [id]);
+
+        // 4. Delete courier locations
+        // Use try-catch or ensure table exists. Assuming table exists based on previous flow.
+        try {
+            await query('DELETE FROM courier_locations WHERE courier_id = $1', [id]);
+        } catch (e) {
+            console.log('Courier locations table might not exist or empty', e.message);
+        }
+
+        // 5. Delete User
+        await query('DELETE FROM users WHERE id = $1', [id]);
 
         res.json({
             success: true,
-            message: 'تم إلغاء تفعيل المستخدم بنجاح', // User deactivated
+            message: 'تم حذف المستخدم نهائياً', // User deleted permanently
         });
     } catch (error) {
         next(error);

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, Switch } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, Switch, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -116,9 +116,9 @@ export default function LoginScreen() {
                 }
             }
         } catch (error: any) {
-            const prefix = isRTL ? 'فشل تسجيل الدخول: ' : 'Login Failed: ';
-            const msg = error.message || (isRTL ? 'بيانات الدخول غير صحيحة' : 'Invalid credentials');
-            Alert.alert(isRTL ? 'خطأ' : 'Error', prefix + msg);
+            // Show exact error message
+            const msg = error.message || (isRTL ? 'اسم المستخدم أو كلمة المرور خطأ' : 'Incorrect username or password');
+            Alert.alert(isRTL ? 'تنبيه' : 'Alert', msg);
         } finally {
             setIsLoading(false);
         }
@@ -147,6 +147,7 @@ export default function LoginScreen() {
             <View style={styles.content}>
                 {/* Logo/Title */}
                 <View style={styles.logoContainer}>
+                    <Image source={require('../../assets/images/logo.png')} style={styles.appLogo} />
                     <Text style={[styles.appName, { color: '#504DFF' }]}>حالاً</Text>
                     <Text style={[styles.appTagline, dynamicStyles.subText]}>{isRTL ? 'إدارة التوصيل' : 'Delivery Management'}</Text>
                 </View>
@@ -238,6 +239,7 @@ const styles = StyleSheet.create({
     controlText: { marginLeft: 5, fontWeight: '600' },
     content: { flex: 1, justifyContent: 'center', paddingHorizontal: 30 },
     logoContainer: { alignItems: 'center', marginBottom: 50 },
+    appLogo: { width: 120, height: 120, resizeMode: 'contain', marginBottom: 10 },
     appName: { fontSize: 48, fontWeight: 'bold' },
     appTagline: { fontSize: 16, marginTop: 5 },
     form: { marginBottom: 30 },

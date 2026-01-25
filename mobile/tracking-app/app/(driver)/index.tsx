@@ -10,15 +10,17 @@ import { useLanguage } from '../../utils/i18n';
 import { useLocationStatus, locationService } from '../../utils/locationService';
 import { SessionManager } from '../../utils/session';
 
-// Mock Data
-interface MockOrder {
-  id: string;
-  customer: string;
-  address: string;
-  time: string;
+import { ordersApi } from '../../utils/api';
+
+// Order Interface matches API response
+interface Order {
+  id: number;
+  customer_name: string;
+  delivery_address: string;
+  created_at: string;
   status: string;
+  delivery_fee: number;
 }
-const MOCK_ORDERS: MockOrder[] = [];
 
 export default function OrderListScreen() {
   const router = useRouter();
@@ -27,6 +29,45 @@ export default function OrderListScreen() {
 
   // Monitor location tracking status (tracking is started on login)
   const { location, isTracking, isConnected } = useLocationStatus();
+  const [activeOrders, setActiveOrders] = useState<Order[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [userName, setUserName] = useState('');
+
+  // Fetch user name from session
+  useEffect(() => {
+    const loadUserName = async () => {
+      const session = await SessionManager.getSession();
+      if (session?.name) {
+        setUserName(session.name);
+      }
+    };
+    loadUserName();
+  }, []);
+
+  // Fetch active orders
+  const fetchActiveOrders = async () => {
+    try {
+      const result = await ordersApi.getCourierOrders();
+      if (result.success && Array.isArray(result.data)) {
+        // Filter for active orders only (not completed/cancelled)
+        const active = result.data.filter((o: any) =>
+          ['pending', 'assigned', 'picked_up', 'in_progress'].includes(o.status)
+        );
+        setActiveOrders(active);
+      }
+    } catch (error) {
+      console.error('Error fetching dashboard orders:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Initial fetch and auto-refresh
+  useEffect(() => {
+    fetchActiveOrders();
+    const interval = setInterval(fetchActiveOrders, 3000); // Poll every 3s
+    return () => clearInterval(interval);
+  }, []);
 
   // Try to start tracking if not active
   useEffect(() => {
@@ -44,7 +85,7 @@ export default function OrderListScreen() {
         }
       }
     };
-    
+
     // Small delay to let the component mount
     const timer = setTimeout(startTrackingIfNeeded, 1000);
     return () => clearTimeout(timer);
@@ -76,22 +117,24 @@ export default function OrderListScreen() {
     card: { backgroundColor: colors.card },
   };
 
-  const renderItem = ({ item }: { item: any }) => (
+  const renderItem = ({ item }: { item: Order }) => (
     <TouchableOpacity
       style={[styles.card, dynamicStyles.card]}
-      onPress={() => router.push(`/(driver)/order/${item.id}`)}
+      onPress={() => router.push({ pathname: '/(driver)/orders', params: { orderId: item.id } })}
     >
       <View style={[styles.cardHeader, { flexDirection: isRTL ? 'row-reverse' : 'row' }]}>
         <Text style={[styles.orderId, dynamicStyles.text]}>{t.orderId}{item.id}</Text>
-        <View style={[styles.badge, item.status === 'Completed' ? styles.badgeSuccess : styles.badgePending]}>
-          <Text style={styles.badgeText}>{item.status === 'Completed' ? t.completed : t.pending}</Text>
+        <View style={[styles.badge, styles.badgePending]}>
+          <Text style={styles.badgeText}>{isRTL ? 'نشط' : 'Active'}</Text>
         </View>
       </View>
 
       <View style={[styles.cardBody, { alignItems: isRTL ? 'flex-end' : 'flex-start' }]}>
-        <Text style={[styles.customerName, dynamicStyles.text]}>{item.customer}</Text>
-        <Text style={[styles.address, dynamicStyles.subText, { textAlign: isRTL ? 'right' : 'left' }]}>{item.address}</Text>
-        <Text style={[styles.time, dynamicStyles.subText]}>{item.time}</Text>
+        <Text style={[styles.customerName, dynamicStyles.text]}>{item.customer_name}</Text>
+        <Text style={[styles.address, dynamicStyles.subText, { textAlign: isRTL ? 'right' : 'left' }]}>{item.delivery_address}</Text>
+        <Text style={[styles.time, dynamicStyles.subText]}>
+          {new Date(item.created_at).toLocaleTimeString(isRTL ? 'ar-EG' : 'en-US', { hour: '2-digit', minute: '2-digit' })}
+        </Text>
       </View>
     </TouchableOpacity>
   );
@@ -108,22 +151,24 @@ export default function OrderListScreen() {
         <View style={{ flexDirection: isRTL ? 'row' : 'row-reverse', justifyContent: 'space-between', alignItems: 'center' }}>
           <View>
             <Text style={styles.headerTitle}>{t.currentOrders}</Text>
-            <Text style={styles.subTitle}>{t.welcomeDriver}</Text>
+            <Text style={styles.subTitle}>
+              {isRTL ? `مرحباً، ${userName || 'المندوب'}` : `Welcome, ${userName || 'Driver'}`}
+            </Text>
           </View>
           <TouchableOpacity onPress={() => router.push({ pathname: '/profile/settings', params: { role: 'Driver', username: 'courier_01' } })}>
             <Ionicons name="settings-sharp" size={26} color="white" />
           </TouchableOpacity>
         </View>
-        
+
         {/* Location Status Indicator - Tap to start if not tracking */}
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.locationStatus}
           onPress={!isTracking ? handleStartTracking : undefined}
           disabled={isTracking}
         >
           <View style={[styles.statusIndicator, isTracking ? styles.statusOnline : styles.statusOffline]} />
           <Text style={styles.statusText}>
-            {isTracking 
+            {isTracking
               ? (isConnected ? (isRTL ? 'التتبع نشط' : 'Tracking Active') : (isRTL ? 'جاري الاتصال...' : 'Connecting...'))
               : (isRTL ? 'التتبع متوقف - اضغط للتفعيل' : 'Tracking Off - Tap to enable')
             }
@@ -149,8 +194,8 @@ export default function OrderListScreen() {
       </View>
 
       <FlatList
-        data={MOCK_ORDERS}
-        keyExtractor={item => item.id}
+        data={activeOrders}
+        keyExtractor={item => item.id.toString()}
         renderItem={renderItem}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, ActivityIndicator, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,6 +18,32 @@ export default function ManagersListScreen() {
     const [isLoading, setIsLoading] = useState(true);
     const [isAddModalVisible, setAddModalVisible] = useState(false);
     const [editingUser, setEditingUser] = useState<any>(null);
+
+    const handleDelete = async (id: number, name: string) => {
+        Alert.alert(
+            isRTL ? 'حذف المسؤول' : 'Delete Manager',
+            isRTL ? `هل أنت متأكد من حذف ${name}؟ لا يمكن التراجع عن هذا الإجراء.` : `Are you sure you want to delete ${name}? This action cannot be undone.`,
+            [
+                { text: isRTL ? 'إلغاء' : 'Cancel', style: 'cancel' },
+                {
+                    text: isRTL ? 'حذف' : 'Delete',
+                    style: 'destructive',
+                    onPress: async () => {
+                        try {
+                            const result = await usersApi.deleteUser(id);
+                            if (result.success) {
+                                fetchManagers();
+                            } else {
+                                Alert.alert(isRTL ? 'خطأ' : 'Error', result.message || 'Failed to delete');
+                            }
+                        } catch (error: any) {
+                            Alert.alert(isRTL ? 'خطأ' : 'Error', error.message || 'Failed to delete');
+                        }
+                    }
+                }
+            ]
+        );
+    };
 
     const fetchManagers = useCallback(async () => {
         try {
@@ -70,6 +96,10 @@ export default function ManagersListScreen() {
                 <TouchableOpacity onPress={() => setEditingUser(item)} style={styles.editButton}>
                     <Ionicons name="create-outline" size={18} color="#504DFF" />
                     <Text style={[styles.editButtonText, { color: '#504DFF' }]}>{isRTL ? 'تعديل' : 'Edit'}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => handleDelete(item.id, item.name_ar || item.name)} style={[styles.editButton, { backgroundColor: 'rgba(255, 59, 48, 0.1)', marginLeft: 10 }]}>
+                    <Ionicons name="trash-outline" size={18} color="#FF3B30" />
+                    <Text style={[styles.editButtonText, { color: '#FF3B30' }]}>{isRTL ? 'حذف' : 'Delete'}</Text>
                 </TouchableOpacity>
             </View>
         </TouchableOpacity>

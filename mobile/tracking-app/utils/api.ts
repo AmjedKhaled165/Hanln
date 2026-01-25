@@ -1,6 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { API_BASE_URL } from './config';
-
+const API_BASE_URL = 'https://amended-random-placement-pushing.trycloudflare.com/api';
 
 // --- Auth Token Management ---
 let authToken: string | null = null;
@@ -113,6 +112,7 @@ export const usersApi = {
         username: string;
         password: string;
         name_ar: string;
+        email?: string;
         phone?: string;
         role: 'supervisor' | 'courier';
         supervisor_id?: number;

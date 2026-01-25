@@ -19,13 +19,37 @@ export default function AddUserModal({ visible, onClose, onUserAdded, role, supe
 
     const [name, setName] = useState('');
     const [username, setUsername] = useState('');
+    const [email, setEmail] = useState('');
     const [phone, setPhone] = useState('');
     const [password, setPassword] = useState('');
+    const [showPassword, setShowPassword] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
+
+    const validatePassword = (pass: string) => {
+        const minLength = 8;
+        const hasUpperCase = /[A-Z]/.test(pass);
+        const hasLowerCase = /[a-z]/.test(pass);
+        const hasNumber = /[0-9]/.test(pass);
+        const hasSpecialChar = /[!@#$%^&*(),.?":{}|<>]/.test(pass);
+
+        if (pass.length < minLength) return isRTL ? 'كلمة المرور يجب أن تكون 8 أحرف على الأقل' : 'Password must be at least 8 characters';
+        if (!hasUpperCase) return isRTL ? 'كلمة المرور يجب أن تحتوي على حرف كبير واحد على الأقل' : 'Password must contain at least one uppercase letter';
+        if (!hasLowerCase) return isRTL ? 'كلمة المرور يجب أن تحتوي على حرف صغير واحد على الأقل' : 'Password must contain at least one lowercase letter';
+        if (!hasNumber) return isRTL ? 'كلمة المرور يجب أن تحتوي على رقم واحد على الأقل' : 'Password must contain at least one number';
+        if (!hasSpecialChar) return isRTL ? 'كلمة المرور يجب أن تحتوي على رمز خاص (#, @, etc.)' : 'Password must contain at least one special character';
+
+        return null;
+    };
 
     const handleSave = async () => {
         if (!name || !username || !password) {
             Alert.alert(t.alertv || 'تنبيه', t.fillAll || 'يرجى ملء جميع الحقول المطلوبة');
+            return;
+        }
+
+        const passwordError = validatePassword(password);
+        if (passwordError) {
+            Alert.alert(t.alertv || 'تنبيه', passwordError);
             return;
         }
 
@@ -35,6 +59,7 @@ export default function AddUserModal({ visible, onClose, onUserAdded, role, supe
                 username: username,
                 password: password,
                 name_ar: name,
+                email: email && email.includes('@') ? email : `user${Date.now()}@halan.com`, // Fallback email
                 phone: phone || undefined,
                 role: role === 'manager' ? 'supervisor' : 'courier',
                 supervisor_id: supervisorId,
@@ -45,6 +70,7 @@ export default function AddUserModal({ visible, onClose, onUserAdded, role, supe
             // Reset Form
             setName('');
             setUsername('');
+            setEmail('');
             setPhone('');
             setPassword('');
 
@@ -104,6 +130,16 @@ export default function AddUserModal({ visible, onClose, onUserAdded, role, supe
                         />
                         <TextInput
                             style={[styles.input, dynamicStyles.input, { textAlign: isRTL ? 'right' : 'left' }]}
+                            placeholder={isRTL ? "البريد الإلكتروني" : "Email"}
+                            value={email}
+                            onChangeText={setEmail}
+                            autoCapitalize="none"
+                            keyboardType="email-address"
+                            placeholderTextColor={colors.subText}
+                            editable={!isLoading}
+                        />
+                        <TextInput
+                            style={[styles.input, dynamicStyles.input, { textAlign: isRTL ? 'right' : 'left' }]}
                             placeholder={isRTL ? "رقم الهاتف" : "Phone Number"}
                             value={phone}
                             onChangeText={setPhone}
@@ -111,15 +147,20 @@ export default function AddUserModal({ visible, onClose, onUserAdded, role, supe
                             placeholderTextColor={colors.subText}
                             editable={!isLoading}
                         />
-                        <TextInput
-                            style={[styles.input, dynamicStyles.input, { textAlign: isRTL ? 'right' : 'left' }]}
-                            placeholder={isRTL ? "كلمة المرور *" : "Password *"}
-                            value={password}
-                            onChangeText={setPassword}
-                            secureTextEntry
-                            placeholderTextColor={colors.subText}
-                            editable={!isLoading}
-                        />
+                        <View style={[styles.inputContainer, dynamicStyles.input, { flexDirection: isRTL ? 'row' : 'row-reverse', alignItems: 'center', paddingVertical: 0 }]}>
+                            <TextInput
+                                style={[styles.inputField, { textAlign: isRTL ? 'right' : 'left', color: colors.text, flex: 1 }]}
+                                placeholder={isRTL ? "كلمة المرور *" : "Password *"}
+                                value={password}
+                                onChangeText={setPassword}
+                                secureTextEntry={!showPassword}
+                                placeholderTextColor={colors.subText}
+                                editable={!isLoading}
+                            />
+                            <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={{ padding: 10 }}>
+                                <Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={20} color={colors.subText} />
+                            </TouchableOpacity>
+                        </View>
 
                         <TouchableOpacity
                             style={[styles.saveButton, isLoading && { opacity: 0.7 }]}
@@ -171,7 +212,16 @@ const styles = StyleSheet.create({
     },
     input: {
         width: '100%',
-        padding: 15,
+        borderWidth: 1,
+        borderRadius: 10,
+        marginBottom: 15,
+    },
+    inputField: {
+        fontSize: 16,
+        padding: 15, // Padding inside input text
+    },
+    inputContainer: {
+        width: '100%',
         borderWidth: 1,
         borderRadius: 10,
         marginBottom: 15,

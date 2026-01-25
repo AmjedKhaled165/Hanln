@@ -309,16 +309,22 @@ const getDriverPersonalStats = async (req, res, next) => {
         const driverId = req.user.id;
         const params = [driverId];
 
-        let dateFilter;
+        let dateFilter, chartDateFilter, numDays;
         switch (period) {
             case 'month':
                 dateFilter = "AND created_at >= DATE_TRUNC('month', CURRENT_DATE)"; // This month
+                chartDateFilter = "AND created_at >= DATE_TRUNC('month', CURRENT_DATE)";
+                numDays = 30;
                 break;
             case 'week':
                 dateFilter = "AND created_at >= DATE_TRUNC('week', CURRENT_DATE)"; // This week
+                chartDateFilter = "AND created_at >= CURRENT_DATE - INTERVAL '7 days'";
+                numDays = 7;
                 break;
             default: // today
                 dateFilter = "AND DATE(created_at) = CURRENT_DATE";
+                chartDateFilter = "AND DATE(created_at) = CURRENT_DATE";
+                numDays = 1;
         }
 
         const stats = await query(
@@ -332,12 +338,29 @@ const getDriverPersonalStats = async (req, res, next) => {
             params
         );
 
+        // Chart data - daily breakdown
+        const chartData = await query(
+            `SELECT 
+                DATE(created_at) as date,
+                COUNT(*) as orders,
+                COALESCE(SUM(delivery_fee) FILTER (WHERE status = 'delivered'), 0) as earnings
+             FROM orders
+             WHERE courier_id = $1 ${chartDateFilter}
+             GROUP BY DATE(created_at)
+             ORDER BY date ASC`,
+            params
+        );
+
         res.json({
             success: true,
             data: {
                 period,
                 ...stats.rows[0],
-                // EXPLICITLY NOT SENDING ORDER TOTALS
+                chartData: chartData.rows.map(row => ({
+                    date: row.date,
+                    orders: parseInt(row.orders) || 0,
+                    earnings: parseFloat(row.earnings) || 0
+                }))
             }
         });
     } catch (error) {

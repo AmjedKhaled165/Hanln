@@ -52,6 +52,13 @@ export default function ManagerDashboard() {
     useEffect(() => {
         setIsLoading(true);
         fetchStats();
+
+        // Auto-refresh every 10 seconds
+        const intervalId = setInterval(() => {
+            fetchStats();
+        }, 10000);
+
+        return () => clearInterval(intervalId);
     }, [period]);
 
     const onRefresh = () => {
@@ -197,12 +204,6 @@ export default function ManagerDashboard() {
             )}
 
             {/* FABS */}
-            <TouchableOpacity
-                style={[styles.fab, { backgroundColor: '#504DFF', left: isRTL ? 20 : undefined, right: isRTL ? undefined : 20 }]}
-                onPress={() => setAddModalVisible(true)}
-            >
-                <Ionicons name="add" size={30} color="white" />
-            </TouchableOpacity>
 
             <TouchableOpacity
                 style={[styles.fab, { backgroundColor: '#FF6B35', left: isRTL ? 20 : undefined, right: isRTL ? undefined : 20, bottom: 100 }]}

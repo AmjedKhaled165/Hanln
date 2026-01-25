@@ -22,6 +22,7 @@ export default function ProfileSettingsScreen() {
     const [username, setUsername] = useState(params.username as string || 'user');
     const [name, setName] = useState(params.name as string || 'User Name');
     const [email, setEmail] = useState('');
+    const [phone, setPhone] = useState('');
     const [avatar, setAvatar] = useState<string | null>(null);
     const [userId, setUserId] = useState<number | null>(null);
 
@@ -66,6 +67,7 @@ export default function ProfileSettingsScreen() {
     const [newUsername, setNewUsername] = useState('');
     const [newName, setNewName] = useState('');
     const [newEmail, setNewEmail] = useState('');
+    const [newPhone, setNewPhone] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
 
@@ -95,6 +97,7 @@ export default function ProfileSettingsScreen() {
                         setName(userData.name_ar);
                         setUsername(userData.username);
                         if (userData.email) setEmail(userData.email);
+                        if (userData.phone) setPhone(userData.phone);
                         if (userData.avatar) setAvatar(userData.avatar);
                         setRole(userData.role);
 
@@ -180,6 +183,7 @@ export default function ProfileSettingsScreen() {
                 if (newName) updateData.name_ar = newName.trim();
                 if (newUsername) updateData.username = newUsername.trim();
                 if (newEmail) updateData.email = newEmail.trim();
+                if (newPhone) updateData.phone = newPhone.trim();
                 if (avatar) updateData.avatar = avatar; // Include avatar in update
                 if (newPassword) updateData.password = newPassword;
 
@@ -215,10 +219,12 @@ export default function ProfileSettingsScreen() {
                 if (newUsername) setUsername(newUsername);
                 if (newName) setName(newName);
                 if (newEmail) setEmail(newEmail);
+                if (newPhone) setPhone(newPhone);
                 setOldPassword('');
                 setNewPassword('');
                 setNewName('');
                 setNewEmail('');
+                setNewPhone('');
                 setNewUsername('');
                 setConfirmPassword('');
             };
@@ -389,6 +395,19 @@ export default function ProfileSettingsScreen() {
                                     placeholderTextColor={colors.subText}
                                     keyboardType="email-address"
                                     autoCapitalize="none"
+                                />
+                            </View>
+
+                            {/* New Phone */}
+                            <View style={styles.inputGroup}>
+                                <Text style={[styles.label, dynamicStyles.subText, { textAlign: isRTL ? 'right' : 'left' }]}>{isRTL ? 'رقم الهاتف الجديد' : 'New Phone'}</Text>
+                                <TextInput
+                                    style={[dynamicStyles.input, { textAlign: isRTL ? 'right' : 'left' }]}
+                                    value={newPhone}
+                                    onChangeText={setNewPhone}
+                                    placeholder={phone || (isRTL ? 'رقم الهاتف' : 'Phone Number')}
+                                    placeholderTextColor={colors.subText}
+                                    keyboardType="phone-pad"
                                 />
                             </View>
 

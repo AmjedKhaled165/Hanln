@@ -2,6 +2,7 @@ const { v4: uuidv4 } = require('uuid');
 const { query, getClient } = require('../config/database');
 const config = require('../config');
 const invoiceService = require('../services/invoice.service');
+const whatsappService = require('../services/whatsapp.service');
 const path = require('path');
 const fs = require('fs');
 
@@ -382,7 +383,7 @@ const updateOrder = async (req, res, next) => {
         // This ensures the new driver starts fresh and 'delivered' stats aren't carried over if reassigned
         if (courier_id !== undefined && courier_id !== oldCourierId && !status) {
             effectiveStatus = 'assigned';
-        } else if (!startDate && !effectiveStatus) {
+        } else if (!effectiveStatus) {
             effectiveStatus = oldOrder.status;
         }
 
@@ -569,30 +570,49 @@ const updateOrderStatus = async (req, res, next) => {
 
         // Role-based restrictions
         if (req.user.role === 'courier') {
-            if (order.courier_id !== req.user.id) {
+            // Case 1: Picking up a pending order (not yet assigned)
+            if (oldStatus === 'pending' && status === 'picked_up') {
+                // This is allowed - courier is claiming the order
+                console.log(`CLAIM: Courier ${req.user.id} claiming pending order ${id}`);
+            }
+            // Case 2: Already assigned to the courier
+            else if (order.courier_id === req.user.id) {
+                // Courier can only change to: out_for_delivery, delivered, cancelled
+                if (!['picked_up', 'out_for_delivery', 'delivered', 'cancelled'].includes(status)) {
+                    return res.status(403).json({
+                        success: false,
+                        message: 'لا يمكنك تغيير الحالة إلى هذه القيمة', // Cannot set this status
+                    });
+                }
+            }
+            // Case 3: Not assigned to this courier and not pending
+            else {
                 return res.status(403).json({
                     success: false,
                     message: 'هذا الطلب غير مسند إليك', // Order not assigned to you
                 });
             }
-            // Courier can only change to: picked_up, out_for_delivery, delivered
-            if (!['picked_up', 'out_for_delivery', 'delivered'].includes(status)) {
-                return res.status(403).json({
-                    success: false,
-                    message: 'لا يمكنك تغيير الحالة إلى هذه القيمة', // Cannot set this status
-                });
-            }
         }
 
-        // Build update query with timestamp
+        // Build update query with timestamp and potentially courier assignment
         let timestampField = '';
-        if (status === 'picked_up') timestampField = ', picked_up_at = NOW()';
+        let courierAssignmentField = '';
+        const queryParams = [status, id];
+
+        if (status === 'picked_up') {
+            timestampField = ', picked_up_at = NOW()';
+            // If it was pending, assign it to the courier now
+            if (oldStatus === 'pending' && req.user.role === 'courier') {
+                courierAssignmentField = ', courier_id = $3, assigned_at = NOW()';
+                queryParams.push(req.user.id);
+            }
+        }
         if (status === 'delivered') timestampField = ', delivered_at = NOW()';
         if (status === 'cancelled') timestampField = ', cancelled_at = NOW()';
 
         const result = await query(
-            `UPDATE orders SET status = $1 ${timestampField} WHERE id = $2 RETURNING *`,
-            [status, id]
+            `UPDATE orders SET status = $1 ${timestampField} ${courierAssignmentField} WHERE id = $2 RETURNING *`,
+            queryParams
         );
 
         // Add history entry
@@ -624,6 +644,28 @@ const updateOrderStatus = async (req, res, next) => {
                     courierId: req.user.id,
                     message: statusMessages[status]
                 });
+            }
+
+            // Send WhatsApp Invoice on Delivery
+            if (status === 'delivered') {
+                // Fetch full order details including items for invoice
+                const fullOrderResult = await query(
+                    `SELECT o.*, 
+                            c.name_ar as courier_name, c.phone as courier_phone
+                     FROM orders o
+                     LEFT JOIN users c ON o.courier_id = c.id
+                     WHERE o.id = $1`,
+                    [id]
+                );
+
+                if (fullOrderResult.rows.length > 0) {
+                    const fullOrder = fullOrderResult.rows[0];
+                    const itemsResult = await query('SELECT * FROM order_items WHERE order_id = $1', [id]);
+                    fullOrder.items = itemsResult.rows;
+
+                    // Send Invoice asynchronously
+                    whatsappService.sendInvoice(fullOrder);
+                }
             }
         }
 
@@ -1120,14 +1162,21 @@ const completeOrder = async (req, res, next) => {
 
         await client.query('COMMIT');
 
-        // Get full order details for socket
+        // Get full order details for socket and invoice
         const updatedOrder = await query(
-            `SELECT o.*, c.name_ar as courier_name 
+            `SELECT o.*, c.name_ar as courier_name, c.phone as courier_phone
              FROM orders o 
              LEFT JOIN users c ON o.courier_id = c.id 
              WHERE o.id = $1`,
             [orderId]
         );
+
+        // Get items for invoice
+        const itemsResult = await query('SELECT * FROM order_items WHERE order_id = $1', [orderId]);
+        const fullOrder = { ...updatedOrder.rows[0], items: itemsResult.rows };
+
+        // Send WhatsApp Invoice
+        whatsappService.sendInvoice(fullOrder);
 
         // Emit real-time event
         const io = req.app.get('io');

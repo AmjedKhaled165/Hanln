@@ -129,6 +129,13 @@ export default function CourierOrdersScreen() {
     useFocusEffect(
         useCallback(() => {
             fetchOrders();
+
+            // Auto-refresh every 10 seconds
+            const intervalId = setInterval(() => {
+                fetchOrders();
+            }, 10000);
+
+            return () => clearInterval(intervalId);
         }, [])
     );
 
