@@ -25,16 +25,16 @@ export const lightColors = {
 };
 
 export const darkColors = {
-    background: '#121212',
-    card: '#1E1E1E',
-    text: '#ffffff',
-    subText: '#aaaaaa',
-    border: '#333333',
-    primary: '#624AF2',
-    tint: '#2C2C2C',
-    icon: '#cccccc',
+    background: '#050505', // Near Black (Luxury feel)
+    card: '#18181B',       // Zinc 900 (Neutral Dark Gray)
+    text: '#FFFFFF',       // Pure White
+    subText: '#A1A1AA',    // Zinc 400 (Neutral Gray)
+    border: '#27272A',     // Zinc 800
+    primary: '#504DFF',    // Brand Blue (Vibrant)
+    tint: '#504DFF',       // Active tint matches Brand Blue
+    icon: '#D4D4D8',       // Zinc 300
     danger: '#FF453A',
-    dangerBg: '#3A1515',
+    dangerBg: '#2C0B0E',
 };
 
 const ThemeContext = createContext<ThemeContextType>({

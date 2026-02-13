@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-const API_BASE_URL = 'https://amended-random-placement-pushing.trycloudflare.com/api';
+const API_BASE_URL = 'https://periodic-cut-forever-buses.trycloudflare.com/api';
 
 // --- Auth Token Management ---
 let authToken: string | null = null;

@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 
 // Central configuration for API and Socket URLs
 // ⚠️ UPDATE THIS WHEN TUNNEL URL CHANGES
-export const BASE_URL = 'https://amended-random-placement-pushing.trycloudflare.com';
+export const BASE_URL = 'https://periodic-cut-forever-buses.trycloudflare.com';
 
 // API Base URL
 export const API_BASE_URL = `${BASE_URL}/api`;
